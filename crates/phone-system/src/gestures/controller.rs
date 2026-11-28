@@ -20,6 +20,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "controller_native.rs"]
+mod native;
+use native::NativeContact;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Pending,
@@ -65,6 +69,8 @@ pub(super) struct Controller {
     pub ui: Weak<Session>,
     pub contacts: RefCell<BTreeMap<i32, Contact>>,
     pointers: RefCell<Vec<Weak<dyn IPointer>>>,
+    native: RefCell<BTreeMap<i32, NativeContact>>,
+    aborted: RefCell<BTreeMap<i32, Weak<dyn IPointer>>>,
     pub drag_visual: RefCell<Option<drag::VisualDrag>>,
     pub feedback: RefCell<Option<feedback::Feedback>>,
     hold_timer: RefCell<Option<Subscription>>,
@@ -79,6 +85,8 @@ impl Controller {
             ui: Rc::downgrade(ui),
             contacts: RefCell::new(BTreeMap::new()),
             pointers: RefCell::new(Vec::new()),
+            native: RefCell::new(BTreeMap::new()),
+            aborted: RefCell::new(BTreeMap::new()),
             drag_visual: RefCell::new(None),
             feedback: RefCell::new(None),
             hold_timer: RefCell::new(None),
@@ -94,12 +102,24 @@ impl Controller {
         self.hold_timer.borrow_mut().take();
         self.drag_timer.borrow_mut().take();
         let contacts = self.contacts.take();
-        let pointers = self
+        let mut pointers = self
             .pointers
             .take()
             .into_iter()
             .filter_map(|pointer| pointer.upgrade())
             .collect::<Vec<_>>();
+        pointers.extend(
+            self.native
+                .take()
+                .into_values()
+                .filter_map(|contact| contact.pointer.upgrade()),
+        );
+        pointers.extend(
+            self.aborted
+                .take()
+                .into_values()
+                .filter_map(|pointer| pointer.upgrade()),
+        );
         let active = !contacts.is_empty() || !pointers.is_empty();
         self.clear_feedback();
         for pointer in pointers {
@@ -114,6 +134,18 @@ impl Controller {
         if self.transitioning.get() {
             return;
         }
+        self.aborted.borrow_mut().remove(&id);
+        // Capturing a native gesture sends capture loss to the old element.
+        // That transfer is still one live sequence, not its cancellation.
+        self.native.borrow_mut().retain(|key, contact| {
+            *key != id
+                || contact.pointer.upgrade().is_some_and(|pointer| {
+                    pointer
+                        .as_any()
+                        .downcast_ref::<Pointer>()
+                        .is_some_and(|pointer| pointer.captured_gesture_recognizer().is_some())
+                })
+        });
         if let (Some(vm), Some(ui)) = (self.vm.upgrade(), self.ui.upgrade()) {
             ui.state::<crate::hardware::HardwareState>()
                 .end_interaction(vm.now());
@@ -155,6 +187,10 @@ impl Controller {
         };
         let point = event.get_position(Some(&root));
         let pointer = event.pointer();
+        self.aborted.borrow_mut().remove(&pointer.id());
+        self.native
+            .borrow_mut()
+            .retain(|_, contact| contact.pointer.strong_count() > 0);
         let source = event.source().and_then(|source| source.cast::<Control>());
         if let Some(source) = &source {
             InputElement::set_is_holding_enabled(source, true);
@@ -185,6 +221,9 @@ impl Controller {
                 || control.cast::<Slider>().is_some()
                 || control.cast::<ToggleSwitch>().is_some()
         }) {
+            self.native
+                .borrow_mut()
+                .insert(pointer.id(), NativeContact::new(pointer, &ancestors));
             return;
         }
         let tile = ancestors.iter().find_map(|control| {
@@ -373,6 +412,10 @@ impl Controller {
         }
     }
     pub fn moved(self: &Rc<Self>, event: &PointerEventArgs) {
+        if self.aborted.borrow().contains_key(&event.pointer().id()) {
+            event.set_handled(true);
+            return;
+        }
         let (Some(root), Some(vm), Some(ui)) =
             (self.root.upgrade(), self.vm.upgrade(), self.ui.upgrade())
         else {
@@ -490,6 +533,13 @@ impl Controller {
                 .end_interaction(vm.now());
         }
         if event.initial_press_mouse_button() != MouseButton::Left {
+            return;
+        }
+        self.native.borrow_mut().remove(&event.pointer().id());
+        let aborted = self.aborted.borrow_mut().remove(&event.pointer().id());
+        if aborted.is_some() {
+            event.set_handled(true);
+            event.pointer().capture(None);
             return;
         }
         self.moved(event);
@@ -675,3 +725,7 @@ fn complete_swipe(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, route: &Route, delt
 #[cfg(test)]
 #[path = "controller_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "controller_display_tests.rs"]
+mod display_tests;

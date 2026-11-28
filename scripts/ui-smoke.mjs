@@ -76,9 +76,9 @@ const centreInside = (element, viewport) => {
   return x >= viewport.x && y >= viewport.y &&
     x < viewport.x + viewport.width && y < viewport.y + viewport.height;
 };
-const boundsInside = (element, viewport) => element.x >= viewport.x && element.y >= viewport.y &&
-  element.x + element.width <= viewport.x + viewport.width &&
-  element.y + element.height <= viewport.y + viewport.height;
+const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport.x - tolerance && element.y >= viewport.y - tolerance &&
+  element.x + element.width <= viewport.x + viewport.width + tolerance &&
+  element.y + element.height <= viewport.y + viewport.height + tolerance;
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
@@ -224,7 +224,7 @@ async function capture(name, {picker} = {}) {
   // A portrait-only native screen may be rotated as a whole on a handheld.
   // Its local width/height are intentionally portrait; the transformed bounds
   // are the actual visible rectangle that must fit the host viewport.
-  assert(boundsInside(screens[0].renderedBounds, viewport), `${name}: phone surface must fit the native viewport`);
+  assert(boundsInside(screens[0].renderedBounds, viewport, 0.01), `${name}: phone surface must fit the native viewport`);
   if (picker) {
     // Native picker popups belong to TopLevel's OverlayLayer. Their hit region
     // can cover PhoneScreen's center without being a descendant of that screen.

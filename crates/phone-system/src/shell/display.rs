@@ -15,7 +15,7 @@ pub(super) fn reconcile(ui: &Session, layout: PhoneLayout) {
     };
     // No pan, held tile, cached neighbor or outgoing capture owns coordinates
     // from the preceding viewport. Ordinary app controls retain their identity.
-    gestures::cancel();
+    gestures::cancel_for_display_change();
     ui.state::<crate::page_motion::NavigationMotion>().cancel();
     ui.state::<crate::previews::PreviewCache>().clear();
     if previous.rotation_degrees != layout.rotation_degrees

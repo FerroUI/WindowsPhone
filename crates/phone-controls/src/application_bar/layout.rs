@@ -101,7 +101,7 @@ fn side_action(
         Thickness::uniform(0.0),
     );
     control.children = vec![rsx! {Grid {
-        column_definitions:columns,
+        column_definitions:columns.as_str(),
         Border {Grid.column:if left {0}else{1},horizontal_alignment:H::Center,vertical_alignment:V::Center,{circle}}
         Border {Grid.column:if left {1}else{0},clip_to_bounds:true,vertical_alignment:V::Center,{caption}}
     }}];
@@ -195,10 +195,8 @@ pub(super) fn body(
                 crate::reveal(&control);
             }
         });
-    if has_menu {
-        for command in overflow {
-            menu = menu.child(command);
-        }
+    for command in overflow {
+        menu = menu.child(command);
     }
     // Both child slots always exist. Their explicit Grid coordinates change
     // on rotation; expansion never alters the primary commands' parent path.
@@ -210,10 +208,10 @@ pub(super) fn body(
         Border {Grid.column:if landscape && left {1}else{0},Grid.row:if landscape {0}else{1},
             is_visible:has_menu,
             width:if landscape {crate::tokens::landscape_app_menu_width()}else{f64::NAN},
-            ScrollViewer {name:"AppBarMenuScroll",
+            if has_menu {ScrollViewer {name:"AppBarMenuScroll",
                 max_height:if landscape {f64::INFINITY}else{crate::tokens::app_menu_height()},
                 horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,
-                vertical_scroll_bar_visibility:ScrollBarVisibility::Auto,{menu}}
+                vertical_scroll_bar_visibility:ScrollBarVisibility::Auto,{menu}}}
         }
     }}
 }
