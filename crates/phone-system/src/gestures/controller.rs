@@ -122,6 +122,7 @@ impl Controller {
         );
         let active = !contacts.is_empty() || !pointers.is_empty();
         self.clear_feedback();
+        self.cancel_native_controls();
         for pointer in pointers {
             pointer.capture(None);
         }
@@ -223,7 +224,7 @@ impl Controller {
         }) {
             self.native
                 .borrow_mut()
-                .insert(pointer.id(), NativeContact::new(pointer, &ancestors));
+                .insert(pointer.id(), NativeContact::new(pointer));
             return;
         }
         let tile = ancestors.iter().find_map(|control| {

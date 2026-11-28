@@ -3,12 +3,66 @@ use super::*;
 use ferroui_base::input::{Key, PhysicalKey, RawInputModifiers};
 use ferroui_base::threading::{CancellationToken, Dispatcher};
 use ferroui_base::{Point, Ref};
-use ferroui_controls::{AppBuilder, Application, Window};
+use ferroui_controls::{Application, Window};
 use ferroui_headless::{
-    FerroHeadlessPlatform, FerroHeadlessPlatformExtensions, FerroHeadlessPlatformOptions,
-    HeadlessUnitTestSession, HeadlessWindowExtensions,
+    FerroHeadlessPlatform, FerroTestAssembly, HeadlessUnitTestSession, HeadlessWindowExtensions,
 };
+use std::sync::Arc;
 use std::time::Duration;
+
+fn session() -> Arc<HeadlessUnitTestSession> {
+    // Native input and composition caches belong to the dispatcher lifetime.
+    // Per-test applications still isolate all services; the assembly retains
+    // the dispatcher, as in the mounted Panorama regression fixtures.
+    static ASSEMBLY: FerroTestAssembly = FerroTestAssembly {
+        name: "phone-controls.application-bar",
+        test_application: None,
+        test_isolation: None,
+    };
+    HeadlessUnitTestSession::get_or_start_for_assembly(Some(&ASSEMBLY))
+}
+
+struct BarTestEnvironment;
+
+impl BarTestEnvironment {
+    fn enter() -> Self {
+        crate::set_motion_enabled(false);
+        crate::install_theme(&Application::current().unwrap());
+        EXPANSION.with(|slot| slot.borrow_mut().take());
+        crate::set_phone_viewport(400.0, 720.0);
+        crate::set_application_bar_placement(crate::ApplicationBarPlacement::Bottom);
+        Self
+    }
+}
+
+impl Drop for BarTestEnvironment {
+    fn drop(&mut self) {
+        EXPANSION.with(|slot| slot.borrow_mut().take());
+        crate::set_phone_viewport(400.0, 720.0);
+        crate::set_application_bar_placement(crate::ApplicationBarPlacement::Bottom);
+        crate::set_motion_enabled(true);
+    }
+}
+
+struct MountedWindow {
+    window: Ref<Window>,
+    owner: Owner,
+    lifetime: Option<Owner>,
+}
+
+impl Drop for MountedWindow {
+    fn drop(&mut self) {
+        // Detach native input first, then dispose the reactive owners while
+        // the UI dispatcher is alive, including when an assertion unwinds.
+        self.window.close();
+        self.window.set_content(None);
+        self.owner.dispose();
+        if let Some(lifetime) = &self.lifetime {
+            lifetime.dispose();
+        }
+        frame();
+    }
+}
 
 fn frame() {
     Dispatcher::ui_thread().run_jobs(None);
@@ -33,13 +87,9 @@ fn geometry(root: &Control) -> Vec<(Ref<Button>, f64, f64)> {
 
 #[test]
 fn icon_slots_remain_centered_equal_and_stationary_when_captions_expand() {
-    let session = HeadlessUnitTestSession::start_new(|| {
-        AppBuilder::configure::<Application>().use_headless(FerroHeadlessPlatformOptions::default())
-    });
+    let session = session();
     session.dispatch(|| {
-        crate::set_motion_enabled(false);
-        crate::install_theme(&Application::current().unwrap());
-        EXPANSION.with(|slot| slot.borrow_mut().take());
+        let _environment = BarTestEnvironment::enter();
         for count in 1..=4 {
             let labels = ["add", "save a very long copy", "delete", "search"];
             let actions = labels[..count].iter().map(|label| action(Icon::Plus, label, || {})).collect();
@@ -47,6 +97,7 @@ fn icon_slots_remain_centered_equal_and_stationary_when_captions_expand() {
             let window = Window::new();
             window.set_height(200.0);
             window.set_content(Some(Control::boxed(root.clone())));
+            let _mounted = MountedWindow { window: window.clone(), owner, lifetime: None };
             window.show();
             for width in [320.0, 375.0, 400.0, 480.0] {
                 window.set_width(width); frame();
@@ -76,23 +127,17 @@ fn icon_slots_remain_centered_equal_and_stationary_when_captions_expand() {
                 window.key_release(Key::Space, RawInputModifiers::NONE, PhysicalKey::Space, None); frame();
                 assert!(root.classes().contains("collapsed"));
             }
-            window.close(); owner.dispose();
         }
     }, CancellationToken::none()).wait_timeout(Duration::from_secs(30)).expect("application bar geometry regression completes");
-    session.dispose();
 }
 
 #[test]
 fn minimized_bar_expands_native_commands_and_returns_to_its_original_extent() {
-    let session = HeadlessUnitTestSession::start_new(|| {
-        AppBuilder::configure::<Application>().use_headless(FerroHeadlessPlatformOptions::default())
-    });
+    let session = session();
     let result = session
         .dispatch(
             || {
-                crate::set_motion_enabled(false);
-                crate::install_theme(&Application::current().unwrap());
-                EXPANSION.with(|slot| slot.borrow_mut().take());
+                let _environment = BarTestEnvironment::enter();
                 let calls = Rc::new(std::cell::Cell::new(0));
                 let invoked = calls.clone();
                 let (root, owner) = rsx! {Grid {
@@ -109,6 +154,11 @@ fn minimized_bar_expands_native_commands_and_returns_to_its_original_extent() {
                 window.set_width(320.0);
                 window.set_height(460.0);
                 window.set_content(Some(Control::boxed(root.clone())));
+                let _mounted = MountedWindow {
+                    window: window.clone(),
+                    owner,
+                    lifetime: None,
+                };
                 window.show();
                 frame();
                 let bar = root
@@ -193,27 +243,19 @@ fn minimized_bar_expands_native_commands_and_returns_to_its_original_extent() {
                     "a command closes back to minimized size"
                 );
                 assert!(bar.classes().contains("collapsed"));
-                window.close();
-                window.set_content(None);
-                owner.dispose();
             },
             CancellationToken::none(),
         )
         .wait_timeout(Duration::from_secs(30));
-    session.dispose();
     result.expect("minimized native application-bar regression completes");
 }
 
 #[test]
 fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_rotation() {
-    let session = HeadlessUnitTestSession::start_new(|| {
-        AppBuilder::configure::<Application>().use_headless(FerroHeadlessPlatformOptions::default())
-    });
+    let session = session();
     let result = session.dispatch(|| {
         use crate::ApplicationBarPlacement::{Bottom, Left, Right};
-        crate::set_motion_enabled(false);
-        crate::install_theme(&Application::current().unwrap());
-        EXPANSION.with(|slot| slot.borrow_mut().take());
+        let _environment = BarTestEnvironment::enter();
         let lifetime = Owner::new_root();
         let placement = lifetime.with(|| signal(Right));
         let calls = Rc::new(std::cell::Cell::new(0));
@@ -240,6 +282,7 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
         window.set_width(320.0);
         window.set_height(254.0);
         window.set_content(Some(Control::boxed(root.clone())));
+        let _mounted = MountedWindow { window: window.clone(), owner, lifetime: Some(lifetime) };
         window.show();frame();
         let bar=root.find_descendant_of_type_where::<Border>(false,|c|c.has_name("PhoneApplicationBar")).unwrap();
         let command=root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarAction-new")).unwrap();
@@ -254,9 +297,19 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
         for button in &all {
             let point=button.translate_point(Point::new(0.0,0.0),&root).unwrap();
             assert!(button.bounds().height>=44.0);
-            assert!(point.y>=0.0 && point.y+button.bounds().height<=280.0,
+            assert!(point.y>=0.0 && point.y+button.bounds().height<=root.bounds().height+0.01,
                 "all four minimum touch targets fit a short landscape page");
+            let center=button.translate_point(Point::new(button.bounds().width/2.0,button.bounds().height/2.0),&root).unwrap();
+            let hit=root.input_hit_test_with(center,false).expect("visible command has a native hit target");
+            assert!(hit.get_self_and_visual_ancestors().filter_map(|visual|visual.cast::<Button>())
+                .any(|candidate|candidate.ptr_eq(button)),"each command owns its own touch target");
         }
+        window.set_height(364.0);frame();
+        for button in &all {
+            assert!((button.bounds().height-crate::APP_BAR_HEIGHT).abs()<0.01,
+                "a tall rail retains full command slots instead of always compressing to the touch minimum");
+        }
+        window.set_height(254.0);frame();
         let space=||{
             window.key_press(Key::Space,RawInputModifiers::NONE,PhysicalKey::Space,None);
             window.key_release(Key::Space,RawInputModifiers::NONE,PhysicalKey::Space,None);frame();
@@ -267,7 +320,7 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
         assert_eq!(circle.translate_point(Point::new(0.0,0.0),&root).unwrap(),closed_circle,
             "opening the inward menu leaves the command circle on the rail");
         let menu=root.find_descendant_of_type_where::<ScrollViewer>(false,|c|c.has_name("AppBarMenuScroll")).unwrap();
-        assert!(menu.bounds().height<=280.0 && menu.extent().height>menu.viewport().height,
+        assert!(menu.bounds().height<=root.bounds().height+0.01 && menu.extent().height>menu.viewport().height,
             "long landscape overflow stays inside its native scroll viewport");
         for edge in [Left,Right,Bottom,Left] {
             placement.set(edge);frame();
@@ -283,10 +336,6 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
         assert_eq!(bar.bounds().width,crate::APP_BAR_HEIGHT);
         placement.set(Bottom);frame();
         assert_eq!(bar.bounds().height,APP_BAR_MINIMIZED_HEIGHT);
-        window.close();window.set_content(None);owner.dispose();lifetime.dispose();
-        crate::set_phone_viewport(400.0,720.0);
-        crate::set_application_bar_placement(Bottom);
     },CancellationToken::none()).wait_timeout(Duration::from_secs(30));
-    session.dispose();
     result.expect("landscape native application-bar regression completes");
 }

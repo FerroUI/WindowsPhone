@@ -6,12 +6,13 @@ use ferroui_base::layout::{HorizontalAlignment as H, VerticalAlignment as V};
 use ferroui_base::reactive::{IDisposable, IObservable, IObserver, LightweightSubject};
 use ferroui_base::threading::{CancellationToken, Dispatcher};
 use ferroui_base::{ObjectType, Point, Vector};
-use ferroui_controls::{Application, Button, Carousel, Pivot, Window};
+use ferroui_controls::primitives::ScrollBarVisibility;
+use ferroui_controls::{Application, Button, Carousel, Pivot, ScrollViewer, Window};
 use ferroui_headless::{
     FerroHeadlessPlatform, FerroTestAssembly, HeadlessUnitTestSession, HeadlessWindowExtensions,
 };
 use ferroui_view::prelude::*;
-use phone_controls::{PanoramaPage, PivotPage, panorama_pages, pivot_pages};
+use phone_controls::{panorama_pages, pivot_pages, PanoramaPage, PivotPage};
 use phone_domain::{AppId, PhoneData};
 use phone_host::{DisplayOrientation, HostEnvironment, HostPlatform};
 use phone_sdk::{AppRegistration, AppRegistry, PageOrientations};
@@ -56,6 +57,34 @@ fn panorama(_: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             ],
         )
         .into(),
+        Element::Empty,
+    )
+}
+
+fn scrolling_panorama(_: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
+    let pages = ["all", "recent"]
+        .into_iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let mut rows = stack_panel();
+            for row in 0..30 {
+                rows = rows.child(rsx! {TextBlock {
+                    text:format!("Contact {row}"),height:64.0
+                }});
+            }
+            PanoramaPage::new(
+                label,
+                rsx! {ScrollViewer {
+                    name:format!("DisplayGestureScroll{index}"),
+                    horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,
+                    vertical_scroll_bar_visibility:ScrollBarVisibility::Hidden,
+                    {rows}
+                }},
+            )
+        })
+        .collect();
+    phone_sdk::common::panorama_page(
+        panorama_pages("DisplayGesturePanorama", "people", ui.pivot, pages).into(),
         Element::Empty,
     )
 }
@@ -138,6 +167,18 @@ struct Fixture {
 }
 impl Fixture {
     fn new(is_panorama: bool) -> Self {
+        let registration = if is_panorama {
+            // These cancellation cases isolate a same-size side change from
+            // transformed input. The portrait fixture below tests both axes.
+            AppRegistration::builtin(AppId::Office, panorama)
+        } else {
+            AppRegistration::builtin(AppId::Office, pivot)
+        }
+        .with_supported_orientations(PageOrientations::PortraitOrLandscape);
+        Self::mount(registration)
+    }
+
+    fn mount(registration: AppRegistration) -> Self {
         let mut data = PhoneData::default();
         data.settings.lock_timeout = 0;
         data.settings.reduced_motion = false;
@@ -153,14 +194,6 @@ impl Fixture {
             ..Default::default()
         });
         vm.navigate(Route::App(AppId::Office));
-        let registration = if is_panorama {
-            // Panoramas retain a portrait coordinate space even when the
-            // physical device flips between its two landscape steering edges.
-            AppRegistration::builtin(AppId::Office, panorama)
-        } else {
-            AppRegistration::builtin(AppId::Office, pivot)
-                .with_supported_orientations(PageOrientations::PortraitOrLandscape)
-        };
         let root = crate::create_view(
             vm.clone(),
             Rc::new(AppRegistry::new(vec![registration]).unwrap()),
@@ -216,6 +249,138 @@ impl Fixture {
             )
             .unwrap()
     }
+}
+
+#[test]
+fn portrait_panorama_and_nested_scrolling_use_local_axes_in_both_landscape_directions() {
+    run(|| {
+        for orientation in [
+            DisplayOrientation::LandscapeRight,
+            DisplayOrientation::LandscapeLeft,
+        ] {
+            // No orientation override: this is the production portrait policy,
+            // shared page helper and native Panorama/ScrollViewer composition.
+            let fixture =
+                Fixture::mount(AppRegistration::builtin(AppId::Office, scrolling_panorama));
+            fixture.orientation(orientation);
+            let screen = named::<Grid>(&fixture.root, "PhoneScreen");
+            assert_eq!(
+                (screen.bounds().width, screen.bounds().height),
+                (400.0, 800.0)
+            );
+            let carousel = named::<Carousel>(&fixture.root, "DisplayGesturePanorama");
+            let scroll = named::<ScrollViewer>(&fixture.root, "DisplayGestureScroll0");
+            let in_screen = |control: &Control, x: f64, y: f64| {
+                control.translate_point(Point::new(x, y), &screen).unwrap()
+            };
+            let in_window = |point: Point| screen.translate_point(point, &fixture.window).unwrap();
+            let start = in_screen(
+                &scroll,
+                scroll.bounds().width * 0.5,
+                scroll.bounds().height * 0.65,
+            );
+            let touch = fixture
+                .window
+                .touch_begin(in_window(start), RawInputModifiers::NONE);
+            for step in 1..=6 {
+                fixture.window.touch_move(
+                    &*touch,
+                    in_window(Point::new(start.x, start.y - step as f64 * 24.0)),
+                    RawInputModifiers::NONE,
+                );
+                frame();
+            }
+            assert!(
+                scroll.offset().y > 100.0,
+                "{orientation:?}: vertical native drag scrolls its local axis"
+            );
+            assert_eq!(
+                fixture.ui.pivot.get_untracked(),
+                0,
+                "vertical scrolling never selects a Panorama pane"
+            );
+            fixture.window.touch_end(
+                &*touch,
+                in_window(Point::new(start.x, start.y - 144.0)),
+                RawInputModifiers::NONE,
+            );
+            fixture.clock.advance(40);
+
+            // Window points derive from the stable screen, not the content
+            // being translated by the native recognizer during this gesture.
+            let start = in_screen(
+                &scroll,
+                scroll.bounds().width * 0.85,
+                scroll.bounds().height * 0.5,
+            );
+            let distance = carousel.bounds().width * 0.65;
+            let touch = fixture
+                .window
+                .touch_begin(in_window(start), RawInputModifiers::NONE);
+            for step in 1..=8 {
+                fixture.window.touch_move(
+                    &*touch,
+                    in_window(Point::new(start.x - distance * step as f64 / 8.0, start.y)),
+                    RawInputModifiers::NONE,
+                );
+                frame();
+            }
+            assert!(
+                carousel.is_swiping(),
+                "{orientation:?}: horizontal native drag owns the rotated pane"
+            );
+            fixture.window.touch_end(
+                &*touch,
+                in_window(Point::new(start.x - distance, start.y)),
+                RawInputModifiers::NONE,
+            );
+            fixture.clock.advance(40);
+            assert_eq!(
+                fixture.ui.pivot.get_untracked(),
+                1,
+                "{orientation:?}: local horizontal release selects the next pane"
+            );
+            let next = named::<ScrollViewer>(&fixture.root, "DisplayGestureScroll1");
+            assert_eq!(
+                next.offset().y,
+                0.0,
+                "each native section keeps its own vertical position"
+            );
+
+            let start = in_screen(
+                &next,
+                next.bounds().width * 0.75,
+                next.bounds().height * 0.5,
+            );
+            let touch = fixture
+                .window
+                .touch_begin(in_window(start), RawInputModifiers::NONE);
+            let held = in_window(Point::new(start.x - 100.0, start.y));
+            fixture
+                .window
+                .touch_move(&*touch, held, RawInputModifiers::NONE);
+            frame();
+            assert!(carousel.is_swiping());
+            fixture.orientation(match orientation {
+                DisplayOrientation::LandscapeRight => DisplayOrientation::LandscapeLeft,
+                _ => DisplayOrientation::LandscapeRight,
+            });
+            fixture
+                .window
+                .touch_end(&*touch, held, RawInputModifiers::NONE);
+            fixture.clock.advance(40);
+            assert_eq!(
+                fixture.ui.pivot.get_untracked(),
+                1,
+                "rotation consumes the old transformed contact without committing it"
+            );
+            assert!(!carousel.is_swiping());
+            assert!(Ref::ptr_eq(
+                &next,
+                &named::<ScrollViewer>(&fixture.root, "DisplayGestureScroll1")
+            ));
+        }
+    });
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -334,9 +499,10 @@ fn display_change_cancels_a_released_carousel_completion_without_replacing_calle
         let carousel = named::<Carousel>(&fixture.root, "DisplayGesturePanorama");
         let panel = carousel.items_panel_root().unwrap();
         let transition = carousel.page_transition().unwrap();
+        let distance = carousel.bounds().width * 0.75;
         panel.raise_event(&SwipeGestureEventArgs::new(
             99,
-            Vector::new(220.0, 0.0),
+            Vector::new(distance, 0.0),
             Vector::default(),
         ));
         panel.raise_event(&SwipeGestureEndedEventArgs::new(99, Vector::default()));
@@ -359,7 +525,7 @@ fn display_change_cancels_a_released_carousel_completion_without_replacing_calle
 
         panel.raise_event(&SwipeGestureEventArgs::new(
             100,
-            Vector::new(220.0, 0.0),
+            Vector::new(distance, 0.0),
             Vector::default(),
         ));
         panel.raise_event(&SwipeGestureEndedEventArgs::new(100, Vector::default()));

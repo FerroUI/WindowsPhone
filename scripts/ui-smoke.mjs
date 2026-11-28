@@ -43,10 +43,10 @@ import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget 
 const site = path.resolve(process.argv[2] || "artifacts/site");
 const output = path.resolve(process.argv[3] || "artifacts/ui-smoke");
 const started = Date.now();
-// The settled-input suite completed 88 checks before its former 360s budget
-// expired during the final DPR checks. Allow 8 minutes for the full workload
-// and CI variation without extending any individual UI wait.
-const deadline = started + 480000;
+// The prior full suite took about 459 seconds. Retained Photos panes and both
+// handset orientations add five rendered interaction groups and their captures.
+// Reserve ten minutes for this workload without extending individual UI waits.
+const deadline = started + 600000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -65,7 +65,7 @@ const snapshot = async () => JSON.parse(await page.evaluate("phoneApp.inspectVie
 const state = async () => JSON.parse(await page.evaluate("phoneApp.exportData()"));
 const route = async () => JSON.parse(await page.evaluate("phoneApp.currentRoute()"));
 const healthy = () => {
-  assert(Date.now() < deadline, "UI verification exhausted the 8-minute suite budget");
+  assert(Date.now() < deadline, "UI verification exhausted the 10-minute suite budget");
   assert.equal(page.errors.length, 0, page.errors.join("\n"));
 };
 const button = element => /(?:Button|ToggleSwitch|CheckBox|PivotHeaderItem)$/.test(element.type);

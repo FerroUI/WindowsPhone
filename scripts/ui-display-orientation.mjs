@@ -7,6 +7,7 @@ import { inputGeometryReady } from "./ui-input-geometry.mjs";
 export async function verifyDisplayOrientation(ctx) {
   const { page, check, state, snapshot, until, capture, clickLabel, isRoute } = ctx;
   const original = await state(), viewport = await snapshot();
+  const originalDisplay = await page.evaluate("JSON.parse(phoneApp.hostState()).environment");
   const browser = await page.evaluate(`(async()=>({
     userAgent:navigator.userAgent,platform:navigator.platform,languages:navigator.languages,
     hints:navigator.userAgentData?await navigator.userAgentData.getHighEntropyValues(
@@ -166,7 +167,11 @@ export async function verifyDisplayOrientation(ctx) {
       await isRoute({ App: "People" });
       await capture("display-people-portrait-on-landscape-handset");
       await tap("HardwareStart"); await isRoute("Start");
-      const start = await snapshot(), screen = named(start, "PhoneScreen");
+      const start = await until(async () => {
+        const view = await snapshot();
+        return inputGeometryReady(view) && named(view, "StartTiles") && !named(view, "PeoplePanorama") ? view : undefined;
+      }, "native Start content replaces the portrait Panorama");
+      const screen = named(start, "PhoneScreen");
       near(screen.width, 390, "Start stays portrait");
       sameBounds(bounds(screen), { x: 0, y: 0, width: 844, height: 390 }, "Start covers the wide handset without a desktop frame");
       await capture("display-start-portrait-on-landscape-handset");
@@ -203,6 +208,12 @@ export async function verifyDisplayOrientation(ctx) {
     }));
     await restore(frame);
     await restore(() => load(original));
+    await restore(() => until(async () => {
+      const host = await page.evaluate("JSON.parse(phoneApp.hostState()).environment");
+      const view = await snapshot();
+      return (host?.display_is_handheld ?? null) === (originalDisplay?.display_is_handheld ?? null)
+        && Math.abs(view.width - viewport.width) < 1 && Math.abs(view.height - viewport.height) < 1;
+    }, "production display observer restores the original browser presentation"));
     if (cleanup.length) throw new AggregateError(failure ? [failure, ...cleanup] : cleanup,
       "Display-orientation fixture could not restore the browser/application state");
   }

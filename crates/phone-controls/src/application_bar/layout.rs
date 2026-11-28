@@ -137,7 +137,7 @@ pub(super) fn body(
         .columns(if landscape { 1 } else { count.max(1) as i32 })
         .rows(if landscape { count.max(1) as i32 } else { 1 })
         .horizontal_alignment(H::Stretch)
-        .vertical_alignment(if landscape { V::Center } else { V::Top })
+        .vertical_alignment(if landscape { V::Stretch } else { V::Top })
         // The horizontal slots and side-rail circles are unchanged when
         // captions become visible. No orientation duplicates live buttons.
         .max_width(if landscape {
@@ -145,6 +145,9 @@ pub(super) fn body(
         } else {
             count as f64 * 76.0
         })
+        // Stretch uses full command slots when room permits. The maximum
+        // centres that group in a tall rail; short pages can still reduce
+        // each target toward its 44-unit minimum without clipping a command.
         .max_height(if landscape {
             count as f64 * crate::APP_BAR_HEIGHT
         } else {

@@ -6,7 +6,13 @@ use phone_host::{platform::PlatformState, HostEnvironment};
 use std::rc::Rc;
 
 fn model(width: f64, height: f64, orientation: Option<DisplayOrientation>) -> Rc<PhoneViewModel> {
-    let vm = PhoneViewModel::new(PhoneData::default(), Rc::new(|_| {}));
+    let mut data = PhoneData::default();
+    data.documents.push(phone_domain::OfficeDocument {
+        id: 7,
+        name: "Orientation draft".into(),
+        ..Default::default()
+    });
+    let vm = PhoneViewModel::new(data, Rc::new(|_| {}));
     vm.set_viewport(width, height);
     vm.set_environment(HostEnvironment {
         platform: HostPlatform::Browser,
@@ -133,7 +139,9 @@ fn route_policy_precedes_app_defaults_and_lock_takes_over_without_changing_app_s
                 registry.orientations(&Route::App(AppId::People), &ui),
                 PageOrientations::Portrait
             );
-            vm.navigate(Route::Document(7));
+            let document = vm.data().documents.first().expect("sample document").id;
+            vm.navigate(Route::Document(document));
+            assert_eq!(vm.route(), Route::Document(document));
             ui.pivot.set(1);
             assert!(route_layout(&vm, &ui).is_landscape());
             ui.locked.set(true);
