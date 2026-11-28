@@ -13,7 +13,17 @@ import json,pathlib,sys,time
 pathlib.Path(sys.argv[1]).write_text(json.dumps({'nonce':sys.argv[2], 'avd':sys.argv[3],
     'requested_at':time.time_ns()//1_000_000, 'phase':'after stable roles, before modem traffic'})+'\n')
 PY
-emu_write_file "$phone_package" windows-phone/phone-call-fixture.enabled "$phone_device_nonce"
+# The one-attempt reader must never observe the target while cat is filling it.
+# Both names share a directory, so mv publishes only the completed nonce file.
+phone_call_fixture_pending="windows-phone/phone-call-fixture-$phone_device_nonce.pending"
+if emu_write_file "$phone_package" "$phone_call_fixture_pending" "$phone_device_nonce" \
+    && adb_shell "run-as $phone_package mv -f files/$phone_call_fixture_pending files/windows-phone/phone-call-fixture.enabled"; then
+    :
+else
+    phone_call_fixture_publish_status=$?
+    adb_shell "run-as $phone_package rm -f files/$phone_call_fixture_pending" >/dev/null 2>&1 || true
+    return "$phone_call_fixture_publish_status"
+fi
 phone_call_fixture_passed=0
 phone_call_fixture_stop=$((SECONDS + 90))
 while [ "$SECONDS" -lt "$phone_call_fixture_stop" ]; do
