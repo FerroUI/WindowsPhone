@@ -1,6 +1,8 @@
 //! The mounted bar must retain its target slots when command captions expand.
 use super::*;
 use ferroui_base::input::{Key, PhysicalKey, RawInputModifiers};
+use ferroui_base::media::fonts::EmbeddedFontCollection;
+use ferroui_base::media::{FontFamily, FontManager};
 use ferroui_base::threading::{CancellationToken, Dispatcher};
 use ferroui_base::{Point, Ref};
 use ferroui_controls::{Application, Window};
@@ -68,6 +70,34 @@ fn frame() {
     Dispatcher::ui_thread().run_jobs(None);
     FerroHeadlessPlatform::force_render_timer_tick(1);
     Dispatcher::ui_thread().run_jobs(None);
+}
+
+fn install_caption_font() {
+    // The headless fallback has one-em advances for every character. Use the
+    // shipped font so the regression exercises the real 76-versus-100-unit
+    // caption boundary, including native shaping and ellipsis decisions.
+    let path = format!(
+        "{}/../phone-fonts/src/Assets/Selawik-Regular.ttf",
+        env!("CARGO_MANIFEST_DIR")
+    )
+    .replace('\\', "/");
+    let source = if path.starts_with('/') {
+        format!("file://{path}")
+    } else {
+        format!("file:///{path}")
+    };
+    FontManager::current().add_font_collection(Rc::new(EmbeddedFontCollection::new(
+        "fonts:AppBarCaptionFixture".parse().unwrap(),
+        source.parse().unwrap(),
+    )));
+    Application::current().unwrap().styles().add(
+        ferroui_view::style("TextBlock.phone-action-label")
+            .set(
+                TextBlock::font_family_property(),
+                FontFamily::new("fonts:AppBarCaptionFixture#Selawik"),
+            )
+            .build(),
+    );
 }
 
 fn geometry(root: &Control) -> Vec<(Ref<Button>, f64, f64)> {
@@ -256,6 +286,7 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
     let result = session.dispatch(|| {
         use crate::ApplicationBarPlacement::{Bottom, Left, Right};
         let _environment = BarTestEnvironment::enter();
+        install_caption_font();
         let lifetime = Owner::new_root();
         let placement = lifetime.with(|| signal(Right));
         let calls = Rc::new(std::cell::Cell::new(0));
@@ -273,7 +304,7 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
                         action(Icon::Plus,"new",move ||invoked.set(invoked.get()+1)),
                         action(Icon::Search,"search",||{}),
                         action(Icon::Refresh,"refresh",||{}),
-                        action(Icon::Save,"save",||{}),
+                        action(Icon::Save,"remove favorite",||{}),
                     ],false,(0..8).map(|i|crate::flat(&format!("command {i}"),||{})).collect())}
                 }
             }}
@@ -319,6 +350,11 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
         assert!(bar.bounds().width>crate::APP_BAR_HEIGHT && bar.bounds().width<=320.0);
         assert_eq!(circle.translate_point(Point::new(0.0,0.0),&root).unwrap(),closed_circle,
             "opening the inward menu leaves the command circle on the rail");
+        let caption=root.find_descendant_of_type_where::<TextBlock>(false,|c|c.has_name("AppBarLabel-remove favorite")).unwrap();
+        assert_eq!(caption.text().as_deref(),Some("remove favorite"));
+        assert!(caption.bounds().width>76.0 && caption.bounds().width<=100.0);
+        assert!(!caption.text_layout().has_collapsed_lines(),
+            "the full native caption fits its actual landscape lane without ellipsis");
         let menu=root.find_descendant_of_type_where::<ScrollViewer>(false,|c|c.has_name("AppBarMenuScroll")).unwrap();
         assert!(menu.bounds().height<=root.bounds().height+0.01 && menu.extent().height>menu.viewport().height,
             "long landscape overflow stays inside its native scroll viewport");
@@ -328,6 +364,14 @@ fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_ro
             assert!(command.ptr_eq(&current),"rotation retains the actual command control");
             assert!(bar.classes().contains("expanded"),"rotation retains expansion");
             assert!(more.ptr_eq(&root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarMore")).unwrap()));
+            let caption=root.find_descendant_of_type_where::<TextBlock>(false,|c|c.has_name("AppBarLabel-remove favorite")).unwrap();
+            if edge==Bottom {
+                assert_eq!(caption.max_width(),76.0,"portrait retains its original caption cap");
+            }else{
+                assert!(!caption.text_layout().has_collapsed_lines(),"both side rails render the entire caption after rotation");
+            }
+            let favorite=root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarAction-remove favorite")).unwrap();
+            assert_eq!(AutomationProperties::get_name(&favorite).as_deref(),Some("remove favorite"));
             assert_eq!(calls.get(),0,"orientation does not invoke a focused command");
         }
         assert!(command.focus());space();

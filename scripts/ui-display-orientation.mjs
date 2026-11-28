@@ -8,13 +8,14 @@ export async function verifyDisplayOrientation(ctx) {
   const { page, check, state, snapshot, until, capture, clickLabel, isRoute } = ctx;
   const original = await state(), viewport = await snapshot();
   const originalDisplay = await page.evaluate("JSON.parse(phoneApp.hostState()).environment");
-  const browser = await page.evaluate(`(async()=>({
+  const browserState = () => page.evaluate(`(async()=>({
     userAgent:navigator.userAgent,platform:navigator.platform,languages:navigator.languages,
     hints:navigator.userAgentData?await navigator.userAgentData.getHighEntropyValues(
       ['architecture','bitness','fullVersionList','model','platformVersion','uaFullVersion','wow64']):null,
     dpr:devicePixelRatio,maxTouchPoints:navigator.maxTouchPoints,
     orientation:screen.orientation?{type:screen.orientation.type,angle:screen.orientation.angle}:null
   }))()`);
+  const browser = await browserState();
   const fixture = structuredClone(original);
   Object.assign(fixture.settings, { lock_timeout: 0, reduced_motion: true,
     battery_saver: false, live_tiles: false, high_contrast: false, text_scale: 1, dark: true });
@@ -23,6 +24,12 @@ export async function verifyDisplayOrientation(ctx) {
   const photoId = fixture.next_id++;
   fixture.photos = [{ id: photoId, name: "Orientation photo", source: "forest", favorite: false }];
   fixture.app_data ||= {}; delete fixture.app_data["phone.photos"];
+  const contactNameCounts = new Map();
+  for (const contact of fixture.contacts) contactNameCounts.set(contact.name, (contactNameCounts.get(contact.name) ?? 0) + 1);
+  const contactsByName = new Map(fixture.contacts.filter(contact => contact.name?.trim()
+    && contactNameCounts.get(contact.name) === 1)
+    .map(contact => [contact.name, contact]));
+  assert(contactsByName.size, "the original fixture supplies a uniquely named real contact");
   const named = (view, name) => view.elements.find(element => element.name === name);
   const frame = () => page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
   const near = (actual, expected, label, tolerance = 1) => assert(Number.isFinite(actual)
@@ -41,30 +48,40 @@ export async function verifyDisplayOrientation(ctx) {
     assert(!result.error, `${method}: ${result.error?.message}`);
     return result;
   };
-  const touch = (type, point) => send("Input.dispatchTouchEvent", { type,
-    touchPoints: point ? [{ x: point[0], y: point[1], id: 1, radiusX: 2, radiusY: 2, force: 1 }] : [] });
+  let touchActive = false;
+  const touch = async (type, point) => {
+    await send("Input.dispatchTouchEvent", { type,
+      touchPoints: point ? [{ x: point[0], y: point[1], id: 1, radiusX: 2, radiusY: 2, force: 1 }] : [] });
+    // Chromium rejects touchCancel after a completed touchEnd. Keep receipt
+    // state only after a successful protocol dispatch so finally cancels an
+    // interrupted held sequence without inventing a new idle sequence.
+    touchActive = type === "touchStart" || type === "touchMove";
+  };
   // A portrait-only page has rotated logical bounds in landscape. Use the
   // inspected native transformed rectangle and real hit-test receipt, not the
   // arithmetic centre of the logical width/height from a different axis.
-  const target = name => until(async () => {
+  const targetFor = (find, label) => until(async () => {
     const before = await snapshot();
     if (!inputGeometryReady(before)) return;
-    const first = named(before, name);
+    const first = find(before);
     if (!first?.hit || first.enabled === false) return;
     await frame();
-    const after = await snapshot(), next = named(after, name);
+    const after = await snapshot(), next = find(after);
     if (!inputGeometryReady(after) || !next?.hit || next.enabled === false) return;
+    if (["type", "name", "automationName"].some(key => first[key] !== next[key])) return;
     const a = bounds(first), b = bounds(next);
     if (["x", "y", "width", "height"].some(key => Math.abs(a[key] - b[key]) > 0.1)) return;
     return next;
-  }, `settled transformed target ${name}`);
-  const tap = async name => {
-    const box = bounds(await target(name));
+  }, `settled transformed target ${label}`);
+  const target = name => targetFor(view => named(view, name), name);
+  const tapElement = async element => {
+    const box = bounds(element);
     await touch("touchStart", [box.x + box.width / 2, box.y + box.height / 2]);
     await frame();
     await touch("touchEnd");
     await frame();
   };
+  const tap = async name => tapElement(await target(name));
   const mouse = async name => {
     const box = bounds(await target(name));
     await page.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -85,6 +102,26 @@ export async function verifyDisplayOrientation(ctx) {
     await frame();
   };
   const viewer = () => until(async () => named(await snapshot(), "PhotosViewer"), "retained photo viewer");
+  const fullFavoriteCaption = view => {
+    const label = named(view, "AppBarLabel-remove favorite"), box = bounds(label);
+    assert.equal(label.text, "remove favorite");
+    assert(label.hit && label.opacity === 1 && box.width > 76 && box.width <= 100,
+      "the complete native caption uses its landscape lane beyond the old 76-unit portrait cap");
+    assert.equal(named(view, "AppBarAction-remove favorite")?.automationName, "remove favorite");
+  };
+  const inside = (child, parent) => child.x >= parent.x - 1 && child.y >= parent.y - 1
+    && child.x + child.width <= parent.x + parent.width + 1
+    && child.y + child.height <= parent.y + parent.height + 1;
+  const visibleContact = view => {
+    const list = named(view, "PeopleAllList");
+    if (!list) return;
+    const viewport = bounds(list);
+    return view.elements.find(row => /Button$/.test(row.type) && row.hit && row.enabled !== false
+      && contactsByName.has(row.automationName) && inside(bounds(row), viewport)
+      && view.elements.some(text => text.type === "TextBlock" && text.text === row.automationName
+        && text.hit && text.opacity === 1 && inside(bounds(text), bounds(row))
+        && inside(bounds(text), viewport)));
+  };
   const rail = async (edge, expanded = false) => until(async () => {
     const view = await snapshot(), nav = named(view, "PhoneNavigationBar"), bar = named(view, "PhoneApplicationBar");
     if (!nav || !bar || !named(view, "PhotosViewer") || !inputGeometryReady(view)) return;
@@ -127,11 +164,13 @@ export async function verifyDisplayOrientation(ctx) {
       const closed = bounds(named(await rail("right"), "PhonePageContent"));
       await tap("AppBarMore");
       const expanded = await rail("right", true);
+      fullFavoriteCaption(expanded);
       sameBounds(bounds(named(expanded, "PhonePageContent")), closed, "opening a menu preserves the viewer aperture");
       assert(named(expanded, "AppBarDismiss"), "the expanded bar owns a dismissal surface");
       await capture("display-photos-landscape-expanded");
       await orient("landscapeSecondary", 270, 844, 390, "landscape_left");
       const leftExpanded = await rail("left", true);
+      fullFavoriteCaption(leftExpanded);
       const after = bounds(named(leftExpanded, "PhonePageContent"));
       near(after.width, closed.width, "edge switch preserves viewer content width");
       near(after.height, closed.height, "edge switch preserves viewer content height");
@@ -165,6 +204,18 @@ export async function verifyDisplayOrientation(ctx) {
       await tap("HardwareBack");
       await until(async () => !named(await snapshot(), "AppBarDismiss"), "rotated Back dismisses before navigating");
       await isRoute({ App: "People" });
+      const row = await targetFor(visibleContact, "real contact text and row inside the rotated People list");
+      const selectedContact = contactsByName.get(row.automationName);
+      await tapElement(row);
+      await isRoute({ Contact: selectedContact.id });
+      await until(async () => {
+        const view = await snapshot();
+        return inputGeometryReady(view) && !named(view, "PeoplePanorama")
+          && view.elements.some(element => element.type === "TextBlock"
+            && element.text === selectedContact.name && element.opacity === 1 && element.hit);
+      }, "rotated native row opens the exact visible contact detail");
+      await tap("HardwareBack"); await isRoute({ App: "People" });
+      await targetFor(visibleContact, "real contact rows restored after rotated Back");
       await capture("display-people-portrait-on-landscape-handset");
       await tap("HardwareStart"); await isRoute("Start");
       const start = await until(async () => {
@@ -182,12 +233,15 @@ export async function verifyDisplayOrientation(ctx) {
     throw error;
   } finally {
     const cleanup = [];
-    const restore = async action => { try { await action(); } catch (error) { cleanup.push(error); } };
-    await restore(() => touch("touchCancel"));
-    await restore(() => send("Emulation.setTouchEmulationEnabled", {
+    const restore = async (label, action) => {
+      try { await action(); }
+      catch (error) { cleanup.push(new Error(`${label}: ${error.message ?? error}`, { cause: error })); }
+    };
+    if (touchActive) await restore("cancel held native touch", () => touch("touchCancel"));
+    await restore("restore touch capabilities", () => send("Emulation.setTouchEmulationEnabled", {
       enabled: browser.maxTouchPoints > 0, ...(browser.maxTouchPoints > 0 ? { maxTouchPoints: browser.maxTouchPoints } : {}),
     }));
-    await restore(() => send("Network.setUserAgentOverride", {
+    await restore("restore UA and UA-CH", () => send("Network.setUserAgentOverride", {
       userAgent: browser.userAgent, platform: browser.platform, acceptLanguage: browser.languages.join(","),
       ...(browser.hints ? { userAgentMetadata: {
         brands: browser.hints.brands, fullVersionList: browser.hints.fullVersionList,
@@ -199,22 +253,26 @@ export async function verifyDisplayOrientation(ctx) {
     }));
     const orientationTypes = { "portrait-primary": "portraitPrimary", "portrait-secondary": "portraitSecondary",
       "landscape-primary": "landscapePrimary", "landscape-secondary": "landscapeSecondary" };
-    await restore(() => send("Emulation.setDeviceMetricsOverride", {
+    await restore("restore device metrics and orientation", () => send("Emulation.setDeviceMetricsOverride", {
       width: viewport.width, height: viewport.height, deviceScaleFactor: browser.dpr,
       mobile: browser.hints?.mobile === true || /Android|iPhone|iPad|IEMobile/i.test(browser.userAgent),
       ...(orientationTypes[browser.orientation?.type] ? { screenOrientation: {
         type: orientationTypes[browser.orientation.type], angle: browser.orientation.angle,
       } } : {}),
     }));
-    await restore(frame);
-    await restore(() => load(original));
-    await restore(() => until(async () => {
+    await restore("render restored metrics", frame);
+    await restore("restore application data", () => load(original));
+    await restore("verify restored browser observations", async () => {
+      assert.deepEqual(await browserState(), browser, "UA, UA-CH, languages, DPR, touch and orientation round-trip exactly");
+    });
+    await restore("verify production display observation", () => until(async () => {
       const host = await page.evaluate("JSON.parse(phoneApp.hostState()).environment");
       const view = await snapshot();
       return (host?.display_is_handheld ?? null) === (originalDisplay?.display_is_handheld ?? null)
+        && (host?.display_orientation ?? null) === (originalDisplay?.display_orientation ?? null)
         && Math.abs(view.width - viewport.width) < 1 && Math.abs(view.height - viewport.height) < 1;
     }, "production display observer restores the original browser presentation"));
     if (cleanup.length) throw new AggregateError(failure ? [failure, ...cleanup] : cleanup,
-      "Display-orientation fixture could not restore the browser/application state");
+      `Display-orientation fixture could not restore the browser/application state: ${cleanup.map(error => error.message).join("; ")}`);
   }
 }

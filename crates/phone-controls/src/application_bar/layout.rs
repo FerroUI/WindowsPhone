@@ -63,13 +63,23 @@ fn side_action(
         return element;
     }
     let circle = content.children[0].clone();
-    let caption = content.children[1].clone();
+    let mut caption = content.children[1].clone();
     let left = placement == ApplicationBarPlacement::Left;
     let caption_width = if expanded {
         crate::tokens::landscape_app_caption_width()
     } else {
         0.0
     };
+    // The portrait label is capped by its narrow primary-command slot. A
+    // landscape caption has a separate bounded lane and can use all of it;
+    // keeping the portrait cap would trim text while leaving unused space.
+    if let Element::Control(label) = &mut caption {
+        property(
+            label,
+            Layoutable::max_width_property().as_property(),
+            caption_width,
+        );
+    }
     let columns = if left {
         format!("{},{caption_width}", crate::APP_BAR_HEIGHT)
     } else {
