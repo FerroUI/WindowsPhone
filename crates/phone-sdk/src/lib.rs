@@ -32,6 +32,9 @@ pub use surfaces::*;
 pub use tile::*;
 
 pub mod prelude {
+    // Resolve the phone chrome helper over FerroUI's generated zero-argument
+    // ContentPage builder when consumers import this single SDK prelude.
+    pub use crate::common::content_page;
     pub use crate::{common::*, session::Session};
     pub use crate::{
         AppCategory, AppContext, AppManifest, AppRegistration, AppStorage, Capability,

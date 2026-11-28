@@ -7,7 +7,7 @@ use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_view::prelude::*;
 use phone_controls::{Icon, action, app_bar, flat};
 use phone_domain::{Action, Photo};
-use phone_sdk::{common::*, images, session::Session};
+use phone_sdk::{common::content_page, images, session::Session};
 use phone_state::{HostRequest, PhoneViewModel};
 use std::rc::Rc;
 
@@ -149,7 +149,7 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
 /// Zoom derives from the arranged image aperture. This includes the actual
 /// shell tray/navigation rails, caption and command placement in each rotation.
 fn viewer_image(source: String, zoom: f64) -> Element {
-    rerender(move || {
+    rerender(move || -> Element {
         let aperture = use_signal(ferroui_base::Size::default);
         let size = aperture.get();
         let picture = if zoom > 1.0 {
