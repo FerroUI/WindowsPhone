@@ -48,6 +48,10 @@ The [ApplicationBar API](https://learn.microsoft.com/en-us/previous-versions/win
 
 The icon rules also specify a **single line for English captions**, with truncation when necessary. Our labels now retain one line and use character ellipsis within their existing 76-unit slot. Command and app-bar pressed states use immediate contrasting fill/ink without shrinking the input rectangle. This palette mapping is an explicit adaptation: the original OS button-state brush ARGB values and app-bar expansion easing have not been recovered.
 
+### Implemented display policy
+
+The shared SDK now registers route orientation separately from viewport shape. Portrait-only pages retain one native portrait subtree with a layout transform; responsive photo/document pages place the application bar and steering rail on the host-observed edge. Native input uses the same transformed coordinates. Display facts are optional and older or ambiguous observations do not invent left/right. The landscape rail is 60 units and overrides Mini; expanded caption/menu lane widths are bounded implementation choices, not recovered original metrics. See [the display/Photos record](verification/metro-display-photos/README.md) and [SDK orientation contract](sdk.md#page-orientation-and-command-placement).
+
 ## Pivot and Panorama
 
 [Pivot guidance](https://learn.microsoft.com/en-us/previous-versions/windows/apps/hh202919(v=vs.105)) describes cyclical horizontal pan/flick navigation among related data views. It recommends four or fewer pages, brief one/two-word headers, and retaining an empty filter when later user actions can populate it. Header continuity should advertise adjacent content. Nested Pivot/Panorama controls and horizontal gesture conflicts are discouraged; maps, sliders and editors belong on appropriate detail pages. Vertical list scrolling remains a supported hosted-control interaction. A horizontal pointer sequence must not also activate its starting row.

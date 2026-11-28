@@ -257,6 +257,39 @@ Use `command` for a standalone text command, or `command_button` when a native `
 
 ## Lifecycle and input hooks
 
+### Page orientation and command placement
+
+Registrations default to `PageOrientations::Portrait`. Use
+`.with_supported_orientations(PageOrientations::PortraitOrLandscape)` for an
+entire adaptive app, or `.with_route_orientations(callback)` for a portrait hub
+with landscape detail pages. The route callback wins regardless of builder
+order. Read reactive session values with `.get()` inside this callback so
+same-route viewer/editor changes invalidate layout immediately.
+
+```rust
+.with_route_orientations(|route, _session| {
+    if matches!(route, Route::Document(_)) {
+        PageOrientations::PortraitOrLandscape
+    } else {
+        PageOrientations::Portrait
+    }
+})
+```
+
+Use `common::page(title, body, bar)` or the untitled
+`common::content_page(body, bar)` instead of assuming a bottom bar. The shell
+resolves `ApplicationBarPlacement::{Bottom, Left, Right}` from the route and
+the host's optional display observations. The same stable content inset is
+used before and after expansion. Landscape always reserves the normal
+60-unit bar; portrait Panorama uses `panorama_page` and its 25-unit Mini bar.
+An absent bar reserves no space.
+
+`phone_host::DisplayOrientation` names the actual steering edge: Left and
+Right refer to the portrait navigation edge's location in rendered landscape
+coordinates, not raw sensor tilt or a guessed width/height sign. Unknown host
+facts remain unknown. `phone_sdk::display::route_layout` provides the same
+surface and page geometry used by shell layout and SDK consumers.
+
 | Registration hook | Use |
 | --- | --- |
 | `with_back` | Consume Back for an app-owned transient view before the system pops navigation. Return `false` when the shell should continue. |

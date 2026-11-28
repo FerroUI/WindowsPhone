@@ -29,6 +29,7 @@ unsafe extern "C" {
     fn wp_ios_haptic(kind: i32) -> i32;
     fn wp_ios_observe(battery: *mut f64, charging: *mut i32, power_saver: *mut i32);
     fn wp_ios_monitor_power(enabled: i32);
+    fn wp_ios_display(orientation: *mut i32, handheld: *mut i32);
     fn wp_ios_data_path(buffer: *mut c_char, length: usize) -> i32;
     fn wp_ios_share(id: u64, completion: Callback, text: *const c_char, url: *const c_char) -> i32;
     fn wp_ios_share_file(id: u64, completion: Callback, path: *const c_char) -> i32;
@@ -256,6 +257,69 @@ pub fn power() -> (Option<u8>, Option<bool>, Option<bool>) {
     #[cfg(not(target_os = "ios"))]
     {
         (None, None, None)
+    }
+}
+
+pub fn display() -> (Option<phone_host::DisplayOrientation>, Option<bool>) {
+    #[cfg(target_os = "ios")]
+    {
+        let (mut orientation, mut handheld) = (0, -1);
+        unsafe { wp_ios_display(&mut orientation, &mut handheld) };
+        decode_display(orientation, handheld)
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        (None, None)
+    }
+}
+
+#[cfg(any(target_os = "ios", test))]
+fn decode_display(
+    orientation: i32,
+    handheld: i32,
+) -> (Option<phone_host::DisplayOrientation>, Option<bool>) {
+    use phone_host::DisplayOrientation;
+    (
+        match orientation {
+            1 => Some(DisplayOrientation::Portrait),
+            2 => Some(DisplayOrientation::PortraitFlipped),
+            3 => Some(DisplayOrientation::LandscapeLeft),
+            4 => Some(DisplayOrientation::LandscapeRight),
+            _ => None,
+        },
+        match handheld {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        },
+    )
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+    use phone_host::DisplayOrientation;
+
+    #[test]
+    fn interface_orientation_preserves_left_right_and_unavailable_values() {
+        assert_eq!(decode_display(0, -1), (None, None));
+        assert_eq!(
+            decode_display(1, 1),
+            (Some(DisplayOrientation::Portrait), Some(true))
+        );
+        assert_eq!(
+            decode_display(2, 1),
+            (Some(DisplayOrientation::PortraitFlipped), Some(true))
+        );
+        assert_eq!(
+            decode_display(3, 1),
+            (Some(DisplayOrientation::LandscapeLeft), Some(true))
+        );
+        assert_eq!(
+            decode_display(4, 0),
+            (Some(DisplayOrientation::LandscapeRight), Some(false))
+        );
+        assert_eq!(decode_display(99, 99), (None, None));
     }
 }
 

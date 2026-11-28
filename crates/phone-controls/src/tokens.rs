@@ -8,6 +8,22 @@ pub const TILE_GAP: f64 = 8.0;
 pub const STATUS_HEIGHT: f64 = 26.0;
 pub const NAVIGATION_HEIGHT: f64 = 56.0;
 pub const APP_BAR_HEIGHT: f64 = 60.0;
+/// The application bar follows the physical steering-button edge in landscape.
+/// The shell resolves page orientation before constructing its application view;
+/// controls deliberately do not infer orientation from an arbitrary host window.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ApplicationBarPlacement {
+    #[default]
+    Bottom,
+    Left,
+    Right,
+}
+
+impl ApplicationBarPlacement {
+    pub const fn is_landscape(self) -> bool {
+        !matches!(self, Self::Bottom)
+    }
+}
 pub const MIN_TOUCH_TARGET: f64 = 44.0;
 /// The retained phone surface is designed at 400 logical pixels. Original
 /// Silverlight/Toolkit values use a 480-pixel reference; angles and timings do
@@ -96,6 +112,25 @@ ferroui_base::ferro_thread_local! {
     static TEXT_SCALE: Cell<f64> = const {Cell::new(1.0)};
     static HIGH_CONTRAST: Cell<bool> = const {Cell::new(false)};
     static VIEWPORT_HEIGHT: Cell<f64> = const {Cell::new(720.0)};
+    static VIEWPORT_WIDTH: Cell<f64> = const {Cell::new(PHONE_WIDTH)};
+    static APP_BAR_PLACEMENT: Cell<ApplicationBarPlacement> = const {Cell::new(ApplicationBarPlacement::Bottom)};
+}
+
+/// Supply the resolved phone-surface dimensions, rather than the host window.
+/// This bounds overlay menus without changing the original fixed command rail.
+pub fn set_phone_viewport(width: f64, height: f64) {
+    if width.is_finite() {
+        VIEWPORT_WIDTH.with(|value| value.set(width.max(280.0)));
+    }
+    set_phone_viewport_height(height);
+}
+
+pub fn set_application_bar_placement(placement: ApplicationBarPlacement) {
+    APP_BAR_PLACEMENT.with(|value| value.set(placement));
+}
+
+pub fn application_bar_placement() -> ApplicationBarPlacement {
+    APP_BAR_PLACEMENT.with(Cell::get)
 }
 
 /// The shell supplies its phone-surface height; standalone controls retain a
@@ -109,6 +144,20 @@ pub(crate) fn app_menu_height() -> f64 {
     VIEWPORT_HEIGHT.with(|height| {
         (height.get() - STATUS_HEIGHT - NAVIGATION_HEIGHT - APP_BAR_HEIGHT - 100.0)
             .clamp(80.0, 480.0)
+    })
+}
+
+pub(crate) fn landscape_app_caption_width() -> f64 {
+    // Leave a 68-unit menu lane (44-unit target plus 24-unit padding) even
+    // on the smallest supported phone surface. Wider phones cap captions.
+    VIEWPORT_WIDTH
+        .with(|width| (width.get() - NAVIGATION_HEIGHT - APP_BAR_HEIGHT - 92.0).clamp(40.0, 100.0))
+}
+
+pub(crate) fn landscape_app_menu_width() -> f64 {
+    VIEWPORT_WIDTH.with(|width| {
+        (width.get() - NAVIGATION_HEIGHT - APP_BAR_HEIGHT - landscape_app_caption_width() - 24.0)
+            .clamp(68.0, 240.0)
     })
 }
 

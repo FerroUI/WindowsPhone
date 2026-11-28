@@ -1,9 +1,9 @@
 use phone_host::{
+    DisplayOrientation, HostEnvironment, HostPermission, HostPlatform,
     platform::{
-        validate_applications, DeviceApplication, DeviceResponse, HostFeature, HostMode, HostRole,
-        PlatformResponse, PlatformState,
+        DeviceApplication, DeviceResponse, HostFeature, HostMode, HostRole, PlatformResponse,
+        PlatformState, validate_applications,
     },
-    HostEnvironment, HostPermission, HostPlatform,
 };
 use serde::Deserialize;
 
@@ -12,6 +12,8 @@ const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 pub(crate) struct Observation {
+    pub display_orientation: Option<DisplayOrientation>,
+    pub display_is_handheld: Option<bool>,
     pub launcher_package: bool,
     pub home_available: bool,
     pub home_held: bool,
@@ -68,6 +70,8 @@ impl Observation {
     pub fn environment(self) -> HostEnvironment {
         let mut environment = HostEnvironment {
             platform: HostPlatform::Android,
+            display_orientation: self.display_orientation,
+            display_is_handheld: self.display_is_handheld,
             battery_percent: self.battery_percent,
             charging: self.charging,
             external_power: self.external_power,
@@ -236,6 +240,22 @@ mod tests {
         assert_eq!(environment.battery_percent, None);
         assert_eq!(environment.online, None);
         assert_eq!(environment.media_session_supported, None);
+        assert_eq!(environment.display_orientation, None);
+        assert_eq!(environment.display_is_handheld, None);
         assert!(response(&" ".repeat(MAX_RESPONSE_BYTES + 1)).is_err());
+    }
+
+    #[test]
+    fn native_display_observation_preserves_the_actual_steering_edge() {
+        let value: Observation = serde_json::from_str(
+            r#"{"display_orientation":"landscape_left","display_is_handheld":true}"#,
+        )
+        .unwrap();
+        let environment = value.environment();
+        assert_eq!(
+            environment.display_orientation,
+            Some(DisplayOrientation::LandscapeLeft)
+        );
+        assert_eq!(environment.display_is_handheld, Some(true));
     }
 }

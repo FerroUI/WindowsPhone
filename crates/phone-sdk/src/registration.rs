@@ -1,4 +1,4 @@
-use crate::{AppContext, AppManifest, session::Session};
+use crate::{session::Session, AppContext, AppManifest};
 use ferroui_view::prelude::Element;
 use phone_domain::{AppId, Route};
 use phone_state::PhoneViewModel;
@@ -41,6 +41,8 @@ pub struct AppRegistration {
     pub(crate) can_swipe: Option<fn(&Session) -> bool>,
     pub(crate) pivot_count: Option<fn(&Session) -> usize>,
     pub(crate) route_pivot_count: Option<fn(&Route, &Session) -> usize>,
+    pub(crate) supported_orientations: crate::PageOrientations,
+    pub(crate) route_orientations: Option<fn(&Route, &Session) -> crate::PageOrientations>,
     pub(crate) overlay: Option<fn(&Session) -> bool>,
     pub(crate) host_navigation: Option<fn(&PhoneViewModel, &Session, &str)>,
     pub(crate) host_weather: Option<fn(&Session, String, f64, String)>,
@@ -67,6 +69,8 @@ impl AppRegistration {
             can_swipe: None,
             pivot_count: None,
             route_pivot_count: None,
+            supported_orientations: crate::PageOrientations::Portrait,
+            route_orientations: None,
             overlay: None,
             host_navigation: None,
             host_weather: None,
@@ -160,6 +164,20 @@ impl AppRegistration {
     }
     pub fn with_overlay(mut self, value: fn(&Session) -> bool) -> Self {
         self.overlay = Some(value);
+        self
+    }
+    /// Declare orientation support for the whole app. Existing registrations
+    /// remain portrait. Route-specific support takes precedence in either
+    /// builder order, allowing a portrait hub and a landscape document viewer.
+    pub fn with_supported_orientations(mut self, value: crate::PageOrientations) -> Self {
+        self.supported_orientations = value;
+        self
+    }
+    pub fn with_route_orientations(
+        mut self,
+        value: fn(&Route, &Session) -> crate::PageOrientations,
+    ) -> Self {
+        self.route_orientations = Some(value);
         self
     }
     pub fn with_host_navigation(mut self, value: fn(&PhoneViewModel, &Session, &str)) -> Self {

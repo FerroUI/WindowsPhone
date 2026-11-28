@@ -31,6 +31,8 @@ import { verifyOutlookDrafts } from "./ui-outlook-drafts.mjs";
 import { verifyPhoneCalls } from "./ui-phone-calls.mjs";
 import { verifyHubPivots } from "./ui-hub-pivots.mjs";
 import { verifyPeoplePanorama } from "./ui-people-panorama.mjs";
+import { verifyPhotosPivot } from "./ui-photos-pivot.mjs";
+import { verifyDisplayOrientation } from "./ui-display-orientation.mjs";
 import { verifyMetroProgress } from "./ui-metro-progress.mjs";
 import { verifyNotificationGroups } from "./ui-notification-groups.mjs";
 import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget } from "./ui-input-geometry.mjs";
@@ -219,7 +221,10 @@ async function capture(name, {picker} = {}) {
   const screens = view?.elements.filter(element => element.name === "PhoneScreen") || [];
   assert.equal(screens.length, 1, `${name}: one native phone surface must remain mounted`);
   const viewport = {x: 0, y: 0, width: view.width, height: view.height};
-  assert(boundsInside(screens[0], viewport), `${name}: phone surface must fit the native viewport`);
+  // A portrait-only native screen may be rotated as a whole on a handheld.
+  // Its local width/height are intentionally portrait; the transformed bounds
+  // are the actual visible rectangle that must fit the host viewport.
+  assert(boundsInside(screens[0].renderedBounds, viewport), `${name}: phone surface must fit the native viewport`);
   if (picker) {
     // Native picker popups belong to TopLevel's OverlayLayer. Their hit region
     // can cover PhoneScreen's center without being a descendant of that screen.
@@ -684,7 +689,7 @@ try {
   // failures in one opt-in run, while keeping every assertion a publication gate.
   const refinementFailures = [];
   for (const verify of [verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
-    verifyAlarmRefinements, verifyMetroControls, verifyHubPivots, verifyPeoplePanorama, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
+    verifyAlarmRefinements, verifyMetroControls, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
     verifyBrowserRefinements, verifyPimRefinements, verifyHostRefinements, verifySdkGames,
     verifyOfficeExpansion, verifyMediaLibraries, verifyConnectedApps, verifyMapsExpansion, verifyPlatformRefinements,
     verifyLiveTiles, verifyStartCustomization, verifyLockscreenDraft, verifyLiveFolder]) {

@@ -203,3 +203,90 @@ fn minimized_bar_expands_native_commands_and_returns_to_its_original_extent() {
     session.dispose();
     result.expect("minimized native application-bar regression completes");
 }
+
+#[test]
+fn landscape_mini_uses_a_full_rail_and_retains_commands_through_expansion_and_rotation() {
+    let session = HeadlessUnitTestSession::start_new(|| {
+        AppBuilder::configure::<Application>().use_headless(FerroHeadlessPlatformOptions::default())
+    });
+    let result = session.dispatch(|| {
+        use crate::ApplicationBarPlacement::{Bottom, Left, Right};
+        crate::set_motion_enabled(false);
+        crate::install_theme(&Application::current().unwrap());
+        EXPANSION.with(|slot| slot.borrow_mut().take());
+        let lifetime = Owner::new_root();
+        let placement = lifetime.with(|| signal(Right));
+        let calls = Rc::new(std::cell::Cell::new(0));
+        let invoked = calls.clone();
+        let (root, owner) = rerender(move || {
+            let edge = placement.get();
+            crate::set_application_bar_placement(edge);
+            crate::set_phone_viewport(374.0, 280.0);
+            let invoked = invoked.clone();
+            rsx! {Grid {
+                Border {
+                    horizontal_alignment:if edge==Left {H::Left}else if edge==Right {H::Right}else{H::Stretch},
+                    vertical_alignment:if edge==Bottom {V::Bottom}else{V::Stretch},
+                    {minimized_app_bar(vec![
+                        action(Icon::Plus,"new",move ||invoked.set(invoked.get()+1)),
+                        action(Icon::Search,"search",||{}),
+                        action(Icon::Refresh,"refresh",||{}),
+                        action(Icon::Save,"save",||{}),
+                    ],false,(0..8).map(|i|crate::flat(&format!("command {i}"),||{})).collect())}
+                }
+            }}
+        }).mount_root();
+        let window=Window::new();
+        window.set_width(320.0);
+        window.set_height(254.0);
+        window.set_content(Some(Control::boxed(root.clone())));
+        window.show();frame();
+        let bar=root.find_descendant_of_type_where::<Border>(false,|c|c.has_name("PhoneApplicationBar")).unwrap();
+        let command=root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarAction-new")).unwrap();
+        let more=root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarMore")).unwrap();
+        let circle=root.find_descendant_of_type_where::<Border>(false,|c|c.has_name("AppBarCircle-new")).unwrap();
+        let closed_circle=circle.translate_point(Point::new(0.0,0.0),&root).unwrap();
+        assert_eq!(bar.bounds().width,crate::APP_BAR_HEIGHT);
+        assert!(command.is_effectively_visible(),"Mini never hides a landscape command");
+        let all:Vec<_>=root.get_visual_descendants().filter_map(|c|c.cast::<Button>())
+            .filter(|c|c.classes().contains("phone-action")).collect();
+        assert_eq!(all.len(),4);
+        for button in &all {
+            let point=button.translate_point(Point::new(0.0,0.0),&root).unwrap();
+            assert!(button.bounds().height>=44.0);
+            assert!(point.y>=0.0 && point.y+button.bounds().height<=280.0,
+                "all four minimum touch targets fit a short landscape page");
+        }
+        let space=||{
+            window.key_press(Key::Space,RawInputModifiers::NONE,PhysicalKey::Space,None);
+            window.key_release(Key::Space,RawInputModifiers::NONE,PhysicalKey::Space,None);frame();
+        };
+        assert!(more.focus());space();
+        assert!(bar.classes().contains("expanded"));
+        assert!(bar.bounds().width>crate::APP_BAR_HEIGHT && bar.bounds().width<=320.0);
+        assert_eq!(circle.translate_point(Point::new(0.0,0.0),&root).unwrap(),closed_circle,
+            "opening the inward menu leaves the command circle on the rail");
+        let menu=root.find_descendant_of_type_where::<ScrollViewer>(false,|c|c.has_name("AppBarMenuScroll")).unwrap();
+        assert!(menu.bounds().height<=280.0 && menu.extent().height>menu.viewport().height,
+            "long landscape overflow stays inside its native scroll viewport");
+        for edge in [Left,Right,Bottom,Left] {
+            placement.set(edge);frame();
+            let current=root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarAction-new")).unwrap();
+            assert!(command.ptr_eq(&current),"rotation retains the actual command control");
+            assert!(bar.classes().contains("expanded"),"rotation retains expansion");
+            assert!(more.ptr_eq(&root.find_descendant_of_type_where::<Button>(false,|c|c.has_name("AppBarMore")).unwrap()));
+            assert_eq!(calls.get(),0,"orientation does not invoke a focused command");
+        }
+        assert!(command.focus());space();
+        assert_eq!(calls.get(),1);
+        assert!(bar.classes().contains("collapsed"));
+        assert_eq!(bar.bounds().width,crate::APP_BAR_HEIGHT);
+        placement.set(Bottom);frame();
+        assert_eq!(bar.bounds().height,APP_BAR_MINIMIZED_HEIGHT);
+        window.close();window.set_content(None);owner.dispose();lifetime.dispose();
+        crate::set_phone_viewport(400.0,720.0);
+        crate::set_application_bar_placement(Bottom);
+    },CancellationToken::none()).wait_timeout(Duration::from_secs(30));
+    session.dispose();
+    result.expect("landscape native application-bar regression completes");
+}

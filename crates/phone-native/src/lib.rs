@@ -178,7 +178,15 @@ impl NativeHost {
                         host.attach_navigation();
                         let bounds = host.view.bounds();
                         if bounds.width > 0.0 && bounds.height > 0.0 {
-                            host.vm().set_viewport(bounds.width, bounds.height);
+                            if host.vm().viewport() != (bounds.width, bounds.height) {
+                                host.vm().set_viewport(bounds.width, bounds.height);
+                                // Interface/display orientation can change in
+                                // the same native layout cycle. Observe once
+                                // per viewport change instead of waiting for
+                                // the one-second environment timer or polling
+                                // on every control's layout invalidation.
+                                host.runtime.observe();
+                            }
                             host.drain_activations();
                         }
                     }

@@ -5,6 +5,15 @@ public final class PhoneContractTest {
     private static int assertions;
     private static void check(boolean value, String message) { assertions++; if (!value) throw new AssertionError(message); }
     public static void main(String[] args) {
+        check("portrait".equals(PhoneDisplayGeometry.orientation(0, 480, 800)), "Upright display keeps steering edge at bottom");
+        check("landscape_right".equals(PhoneDisplayGeometry.orientation(1, 800, 480)), "Counterclockwise device rotation puts steering edge right");
+        check("portrait_flipped".equals(PhoneDisplayGeometry.orientation(2, 480, 800)), "Inverted portrait stays explicit");
+        check("landscape_left".equals(PhoneDisplayGeometry.orientation(3, 800, 480)), "Clockwise device rotation puts steering edge left");
+        check(PhoneDisplayGeometry.orientation(0, 800, 480) == null, "Landscape-native display does not invent a portrait reference");
+        check(PhoneDisplayGeometry.orientation(1, 480, 800) == null, "Landscape-native rotated display also stays unknown");
+        check(PhoneDisplayGeometry.orientation(0, 480, 480) == null, "Square display has no inferred portrait axis");
+        check(PhoneDisplayGeometry.orientation(4, 480, 800) == null, "Unknown rotation is rejected");
+        check(PhoneDisplayGeometry.orientation(0, 0, 800) == null, "Unmeasured display is unknown");
         PhoneObservationEpoch epoch = new PhoneObservationEpoch();
         check(epoch.reconcile(0) == PhoneObservationEpoch.ALL, "First authority observation establishes a fresh private-read epoch");
         long unavailable = epoch.lease();
