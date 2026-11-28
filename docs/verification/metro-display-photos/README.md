@@ -21,7 +21,7 @@ The host observation contract, whole-tree transform, caption/menu lane widths an
 
 ## Verification
 
-The framework pin is [`6737c40`](https://github.com/wieslawsoltes/FerroUI/commit/6737c4050b5bb16e9b0d7f4b9f8c5658aa2d8e97), which preserves the predecessor's picker fixes and adds transformed native gestures and cancellation. The same gesture patch is submitted independently against framework main in [FerroUI #1507](https://github.com/wieslawsoltes/FerroUI/pull/1507); unrelated framework upgrades are outside this phone change.
+The framework pin is [`ba81a1f`](https://github.com/wieslawsoltes/FerroUI/commit/ba81a1f1c4bbfb8350a5489d1cb43afafd8dd8f1), which preserves the predecessor's picker fixes and adds transformed native gestures and cancellation. The same gesture patch is submitted independently against framework main in [FerroUI #1507](https://github.com/wieslawsoltes/FerroUI/pull/1507); unrelated framework upgrades are outside this phone change.
 
 The source includes mounted native regressions for side-rail geometry, compact-height commands, retained command/editor identity across both directions, native transformed hit testing, portrait Panorama/Start, Photos pane/album restoration, editor gesture exclusion and measured zoom aperture. Browser fixtures exercise host orientation observations through Chromium device emulation and deliver native keyboard/touch input.
 
