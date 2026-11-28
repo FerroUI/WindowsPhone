@@ -157,6 +157,40 @@ void wp_ios_monitor_power(int enabled) {
     if (NSThread.isMainThread) UIDevice.currentDevice.batteryMonitoringEnabled = enabled != 0;
 }
 
+void wp_ios_display(int *orientation, int *handheld) {
+    if (!orientation || !handheld) return;
+    *orientation = 0;
+    *handheld = -1;
+    if (!NSThread.isMainThread) return;
+    UIUserInterfaceIdiom idiom = UIDevice.currentDevice.userInterfaceIdiom;
+    if (idiom == UIUserInterfaceIdiomPhone || idiom == UIUserInterfaceIdiomPad) *handheld = 1;
+    else if (idiom == UIUserInterfaceIdiomTV || idiom == UIUserInterfaceIdiomCarPlay ||
+             idiom == UIUserInterfaceIdiomMac) *handheld = 0;
+    // Report interface orientation, not UIDeviceOrientation (whose landscape
+    // names are reversed). Multiple active scenes need an owning-window
+    // association; without one the process-wide bridge keeps orientation unknown.
+    UIWindowScene *selected = nil;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive ||
+            ![scene isKindOfClass:UIWindowScene.class]) continue;
+        BOOL ownsKeyWindow = NO;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow) { ownsKeyWindow = YES; break; }
+        }
+        if (!ownsKeyWindow) continue;
+        if (selected) return;
+        selected = (UIWindowScene *)scene;
+    }
+    if (!selected) return;
+    switch (selected.interfaceOrientation) {
+        case UIInterfaceOrientationPortrait: *orientation = 1; break;
+        case UIInterfaceOrientationPortraitUpsideDown: *orientation = 2; break;
+        case UIInterfaceOrientationLandscapeLeft: *orientation = 3; break;
+        case UIInterfaceOrientationLandscapeRight: *orientation = 4; break;
+        default: break;
+    }
+}
+
 int wp_ios_data_path(char *buffer, size_t length) {
     if (!buffer || !length) return 0;
     buffer[0] = 0;

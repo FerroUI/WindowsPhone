@@ -28,49 +28,73 @@ pub fn scroll(content: Element) -> Element {
     rsx! { ScrollViewer { horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,
     vertical_scroll_bar_visibility:ScrollBarVisibility::Hidden, {content} } }
 }
+/// A titled application page with an opaque command bar on the shell-resolved
+/// steering edge. Expansion overlays the retained content instead of changing
+/// its measure constraint or independent list scroll positions.
 pub fn page(title: &str, body: Element, bar: Element) -> Element {
-    let bar_height = if matches!(bar, Element::Empty) {
+    content_page(
+        rsx! {Grid {row_definitions:"Auto,*",clip_to_bounds:true,
+            TextBlock {text:title.to_uppercase(),font_size:phone_controls::FONT_NORMAL*phone_controls::text_scale(),
+                font_weight:FontWeight::Normal,margin:(20.0,8.0,16.0,9.0)}
+            Border {Grid.row:1,{body}}
+        }},
+        bar,
+    )
+}
+
+/// Untitled application chrome, suitable for image/document viewers that own
+/// the complete content area. Uses the same layout and dismissal contract as
+/// `page`; a viewer must not manually assume that commands are always below it.
+pub fn content_page(body: Element, bar: Element) -> Element {
+    command_page(body, bar, false)
+}
+
+/// Panorama supplies its own title. Its shell route normally requests portrait;
+/// the control still honors an explicit side placement using Default rail size.
+pub fn panorama_page(body: Element, bar: Element) -> Element {
+    command_page(body, bar, true)
+}
+
+fn command_page(body: Element, bar: Element, panorama: bool) -> Element {
+    use ferroui_base::layout::VerticalAlignment as V;
+    use phone_controls::ApplicationBarPlacement;
+    let placement = phone_controls::application_bar_placement();
+    let extent = if matches!(bar, Element::Empty) {
         0.0
+    } else if panorama && placement == ApplicationBarPlacement::Bottom {
+        phone_controls::APP_BAR_MINIMIZED_HEIGHT
     } else {
         phone_controls::APP_BAR_HEIGHT
     };
-    let session = crate::current_session();
-    let dismiss = session
-        .as_ref()
-        .filter(|ui| ui.menu.get())
-        .map(|ui| ui.menu);
-    rsx! { Grid {row_definitions:"Auto,*",clip_to_bounds:true,
-        TextBlock { text:title.to_uppercase(),font_size:phone_controls::FONT_NORMAL*phone_controls::text_scale(),font_weight:FontWeight::Normal,margin:(20.0,8.0,16.0,9.0) }
-        Border {Grid.row:1,margin:(0.0,0.0,0.0,bar_height),{body}}
-        if let Some(menu)=dismiss {Button {Grid.row:1,name:"AppBarDismiss",class:"phone-flat",
-            horizontal_alignment:H::Stretch,vertical_alignment:ferroui_base::layout::VerticalAlignment::Stretch,
-            automation_properties_name:"Close application bar",background:"Transparent",
-            on_click:move |event|{event.set_handled(true);menu.set(false);}}}
-        Border {Grid.row:1,vertical_alignment:ferroui_base::layout::VerticalAlignment::Bottom,{bar}}
-    } }
-}
-
-/// A Panorama owns its large title and section headings. Reserve only the
-/// minimized command strip; expansion and its dismissal layer overlay the
-/// retained body so changing app-bar state cannot remeasure its scroll panes.
-pub fn panorama_page(body: Element, bar: Element) -> Element {
-    let bar_height = if matches!(bar, Element::Empty) {
-        0.0
-    } else {
-        phone_controls::APP_BAR_MINIMIZED_HEIGHT
+    let inset = match placement {
+        ApplicationBarPlacement::Bottom => (0.0, 0.0, 0.0, extent),
+        ApplicationBarPlacement::Left => (extent, 0.0, 0.0, 0.0),
+        ApplicationBarPlacement::Right => (0.0, 0.0, extent, 0.0),
     };
     let dismiss = crate::current_session()
         .filter(|ui| ui.menu.get())
         .map(|ui| ui.menu);
-    rsx! {Grid {name:"PhonePanoramaPage",clip_to_bounds:true,
-        Border {name:"PhonePanoramaContent",margin:(0.0,0.0,0.0,bar_height),{body}}
-        if let Some(menu)=dismiss {Button {name:"AppBarDismiss",class:"phone-flat",
-            horizontal_alignment:H::Stretch,vertical_alignment:ferroui_base::layout::VerticalAlignment::Stretch,
+    rsx! {Grid {name:if panorama {"PhonePanoramaPage"}else{"PhoneContentPage"},clip_to_bounds:true,
+        Border {name:if panorama {"PhonePanoramaContent"}else{"PhonePageContent"},margin:inset,{body}}
+        if let Some(menu)=dismiss {Button {key:"app-bar-dismiss",name:"AppBarDismiss",class:"phone-flat",
+            horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,
             automation_properties_name:"Close application bar",background:"Transparent",
             on_click:move |event|{event.set_handled(true);menu.set(false);}}}
-        Border {vertical_alignment:ferroui_base::layout::VerticalAlignment::Bottom,{bar}}
+        Border {key:"app-bar-host",name:"PhoneAppBarHost",
+            horizontal_alignment:match placement {
+                ApplicationBarPlacement::Bottom=>H::Stretch,
+                ApplicationBarPlacement::Left=>H::Left,
+                ApplicationBarPlacement::Right=>H::Right,
+            },
+            vertical_alignment:if placement.is_landscape(){V::Stretch}else{V::Bottom},
+            {bar}}
     }}
 }
+
+#[cfg(test)]
+#[path = "common/layout_tests.rs"]
+mod layout_tests;
+
 pub fn row(title: &str, subtitle: &str, on_click: impl Fn() + 'static) -> Element {
     rsx! { Button { class:"phone-flat", horizontal_alignment:H::Stretch, horizontal_content_alignment:H::Stretch,
         automation_properties_name:title, automation_properties_help_text:subtitle,
@@ -139,10 +163,5 @@ pub fn clock(vm: &PhoneViewModel) -> String {
 
 /// Phone content viewport, shared by application layout and the system shell.
 pub fn phone_size(vm: &PhoneViewModel) -> (f64, f64, bool) {
-    let (w, h) = vm.viewport();
-    if w > 600.0 {
-        (400.0, (h - 86.0).clamp(540.0, 820.0), true)
-    } else {
-        (w.max(280.0), h.max(280.0), false)
-    }
+    crate::display::phone_size(vm)
 }

@@ -2,7 +2,7 @@ use crate::PhotosSession;
 use ferroui_view::prelude::*;
 use phone_domain::{Action, Id, Photo};
 use phone_media_support::collections::Collections;
-use phone_sdk::{common::*, session::Session, AppStorage};
+use phone_sdk::{AppStorage, common::*, session::Session};
 use phone_state::PhoneViewModel;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, rc::Rc};
@@ -76,36 +76,72 @@ pub fn visible(vm: &PhoneViewModel, ui: &Session) -> Vec<Photo> {
         _ => photos,
     }
 }
-pub fn list(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
-    let value = match read(&vm) {
-        Ok(value) => value,
-        Err(error) => return scroll(empty("can't read albums", &error)),
-    };
-    let mut items = stack_panel();
-    let all = ui.clone();
-    items = items.child(row(
-        "Camera Roll",
-        &format!("{} photos", vm.data().photos.len()),
-        move || {
-            all.pivot.set(0);
-            all.state::<PhotosSession>().album.set(None);
-        },
-    ));
-    for album in value.albums.groups {
-        let count = album
-            .items
-            .iter()
-            .filter(|id| vm.data().photos.iter().any(|photo| photo.id == **id))
-            .count();
-        let state = ui.clone();
-        let id = album.id;
-        items = items.child(row(&album.name, &format!("{count} photos"), move || {
-            state.state::<PhotosSession>().album.set(Some(id));
-            state.selected.set(None);
-        }));
-    }
-    scroll(items.into())
+#[derive(Clone, PartialEq)]
+struct AlbumRow {
+    id: Option<Id>,
+    name: String,
+    count: usize,
 }
+
+pub fn list(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
+    border()
+        .key(format!("PhotosAlbumsPane-{}", vm.document_epoch()))
+        .child(rerender(move || {
+            let (value, error) = match read(&vm) {
+                Ok(value) => (value, None),
+                Err(error) => (Albums::default(), Some(error)),
+            };
+            let photos = vm
+                .data()
+                .photos
+                .iter()
+                .map(|photo| photo.id)
+                .collect::<BTreeSet<_>>();
+            let mut rows = vec![AlbumRow {
+                id: None,
+                name: "Camera Roll".into(),
+                count: photos.len(),
+            }];
+            rows.extend(value.albums.groups.into_iter().map(|album| AlbumRow {
+                count: album.items.iter().filter(|id| photos.contains(id)).count(),
+                id: Some(album.id),
+                name: album.name,
+            }));
+            let memory = ui.state::<crate::hub::State>();
+            let session = ui.clone();
+            let model = vm.clone();
+            let epoch = vm.document_epoch();
+            let list = phone_sdk::device::grouped_list(
+                "PhotosAlbumsList",
+                rows,
+                Rc::new(move |album: AlbumRow| {
+                    let state = session.clone();
+                    let model = model.clone();
+                    row(&album.name, &format!("{} photos", album.count), move || {
+                        if model.document_epoch() != epoch {
+                            return;
+                        }
+                        state.state::<PhotosSession>().album.set(album.id);
+                        state.selected.set(None);
+                        if album.id.is_none() {
+                            state.pivot.set(0);
+                        }
+                    })
+                }),
+                memory.albums.node,
+                memory.albums.scroll.clone(),
+            );
+            // Retain the native source/template hook order across corrupt data and
+            // recovery; the displayed error never writes a replacement collection.
+            if let Some(error) = error {
+                scroll(empty("can't read albums", &error))
+            } else {
+                list
+            }
+        }))
+        .into()
+}
+
 pub fn create(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, initial: Option<Id>) {
     let model = vm.clone();
     let state = ui.clone();
@@ -220,6 +256,7 @@ pub fn select(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, id: Id) {
                     .filter(|id| available.contains(id))
                     .collect(),
             );
+            ui.state::<crate::hub::State>().selection.scroll.reset();
             state.selecting.set(true);
         }
     }

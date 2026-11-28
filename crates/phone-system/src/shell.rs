@@ -9,20 +9,10 @@ use phone_domain::Route;
 use phone_state::PhoneViewModel;
 use std::rc::Rc;
 
+mod display;
+
 pub fn phone_size(vm: &PhoneViewModel) -> (f64, f64, bool) {
-    let (w, h) = vm.viewport();
-    let host = vm.platform_state();
-    let desktop = w > 600.0
-        && host.mode == phone_host::platform::HostMode::App
-        && !matches!(
-            host.platform,
-            phone_host::HostPlatform::Android | phone_host::HostPlatform::Ios
-        );
-    if desktop {
-        (400.0, (h - 86.0).clamp(540.0, 820.0), true)
-    } else {
-        (w.max(280.0), h.max(280.0), false)
-    }
+    phone_sdk::display::phone_size(vm)
 }
 
 pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
@@ -38,8 +28,10 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         .active
         .get()
         .is_some();
-    let (width, height, desktop) = phone_size(&vm);
+    let layout = phone_sdk::display::route_layout(&vm, &ui);
+    let (width, height, desktop) = (layout.width, layout.height, layout.desktop_frame);
     let page_motion = ui.state::<crate::page_motion::NavigationMotion>();
+    display::reconcile(&ui, layout);
     page_motion.reconcile_neighbor();
     let picker_open = phone_controls::has_open_phone_picker();
     let obscured = locked || alert || ui.preview_obscured(&route) || !vm.status().is_empty();
@@ -71,7 +63,8 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             }
         }
     }
-    phone_controls::set_phone_viewport_height(height);
+    phone_controls::set_phone_viewport(width, height);
+    phone_controls::set_application_bar_placement(layout.application_bar);
     let data = vm.data();
     let accent = data.settings.accent.clone();
     let dark = data.settings.dark || data.settings.high_contrast;
@@ -96,13 +89,25 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
     // stays on Start. Remount that document's page so Loaded registers its new
     // capture source; ordinary revisions keep their native controls and state.
     let page_key = format!("page-{}-{route:?}", vm.document_epoch());
-    let screen = rsx! {Grid{name:"PhoneScreen",width:width,height:height,row_definitions:"26,*,54",background:background.as_str(),clip_to_bounds:true,
+    let side = layout.is_landscape();
+    let nav_column = match layout.application_bar {
+        phone_controls::ApplicationBarPlacement::Left => 0,
+        phone_controls::ApplicationBarPlacement::Right => 2,
+        phone_controls::ApplicationBarPlacement::Bottom => 1,
+    };
+    let columns = match layout.application_bar {
+        phone_controls::ApplicationBarPlacement::Left => "54,*,0",
+        phone_controls::ApplicationBarPlacement::Right => "0,*,54",
+        phone_controls::ApplicationBarPlacement::Bottom => "0,*,0",
+    };
+    let screen = rsx! {Grid{name:"PhoneScreen",width:width,height:height,
+        column_definitions:columns,row_definitions:if side {"26,*,0"} else {"26,*,54"},background:background.as_str(),clip_to_bounds:true,
         with:move |root| {
             attach_ui.state::<crate::previews::PreviewCache>().attach(root);
             gestures::attach(root,attach_vm.clone(),attach_ui.clone());
         },
-        Border{is_enabled:!alert,{navigation::status(vm.clone(),ui.clone())}}
-        Border{Grid.row:1,name:"PhonePage",key:page_key,clip_to_bounds:true,
+        Border{Grid.column:1,is_enabled:!alert,{navigation::status(vm.clone(),ui.clone())}}
+        Border{Grid.row:1,Grid.column:1,name:"PhonePage",key:page_key,clip_to_bounds:true,
             is_visible:!ui.locked.get(),is_enabled:!ui.locked.get() && !alert,
             on_loaded:move |event|if let Some(control)=event.source().and_then(|source|source.cast::<Control>()){
                 page_motion.loaded(&control,visit);
@@ -117,44 +122,46 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
                 _=>ui.registry().view(vm.clone(),ui.clone()),
             }}
         }
-        Border{Grid.row:1,name:"PhoneNeighborStage",clip_to_bounds:true,
+        Border{Grid.row:1,Grid.column:1,name:"PhoneNeighborStage",clip_to_bounds:true,
             opacity:0.0,is_hit_test_visible:false,is_enabled:false,
             with:move |root|neighbor_stage_motion.attach_neighbor_stage(root),
             on_unloaded:move |_|neighbor_unload_motion.cancel()
         }
-        Border{Grid.row:1,name:"PhoneNeighborPage",clip_to_bounds:true,
+        Border{Grid.row:1,Grid.column:1,name:"PhoneNeighborPage",clip_to_bounds:true,
             opacity:0.0,is_hit_test_visible:false,is_enabled:false,
             with:move |root|neighbor_motion.attach_neighbor(root),
             Image{name:"PhoneNeighborImage",stretch:ferroui_base::media::Stretch::Fill,
                 is_hit_test_visible:false}
         }
-        Border{Grid.row:1,name:"PhoneOutgoingPage",clip_to_bounds:true,
+        Border{Grid.row:1,Grid.column:1,name:"PhoneOutgoingPage",clip_to_bounds:true,
             opacity:0.0,is_hit_test_visible:false,is_enabled:false,
             with:move |root|outgoing_motion.attach_outgoing(root),
             Image{name:"PhoneOutgoingImage",stretch:ferroui_base::media::Stretch::Fill,
                 is_hit_test_visible:false}
         }
-        Border{Grid.row:2,{navigation::bar(vm.clone(),ui.clone())}}
-        if !locked && ui.switcher_open.get(){Border{Grid.row_span:2,background:background.as_str(),{navigation::switcher(vm.clone(),ui.clone(),true)}}}
-        if ui.locked.get(){Border{Grid.row_span:3,{navigation::lock(vm.clone(),ui.clone())}}}
-        if ui.notification_open.get(){Border{Grid.row_span:2,vertical_alignment:if ui.notification_peek.get(){V::Top}else{V::Stretch},
+        Border{Grid.row:if side {0} else {2},Grid.column:nav_column,Grid.row_span:if side {3} else {1},
+            {navigation::bar(vm.clone(),ui.clone())}}
+        if !locked && ui.switcher_open.get(){Border{Grid.column:1,Grid.row_span:2,background:background.as_str(),{navigation::switcher(vm.clone(),ui.clone(),true)}}}
+        if ui.locked.get(){Border{Grid.column_span:3,Grid.row_span:3,{navigation::lock(vm.clone(),ui.clone())}}}
+        if ui.notification_open.get(){Border{Grid.column:1,Grid.row_span:2,vertical_alignment:if ui.notification_peek.get(){V::Top}else{V::Stretch},
             height:if ui.notification_peek.get(){190.0}else{f64::NAN},background:"#1F1F1F",
             on_loaded:move |event|if let Some(control)=event.source().and_then(|source|source.cast::<Control>()){phone_controls::reveal(&control);},
             {notifications::view(vm.clone(),ui.clone())}
         }}
-        if !locked && !alert && ui.dialog.get().is_some(){Border{Grid.row_span:2,background:background.as_str(),{dialogs::view(vm.clone(),ui.clone())}}}
-        if !locked && !vm.status().is_empty(){Border{Grid.row:1,vertical_alignment:V::Top,background:accent.as_str(),padding:(16.0,12.0),
+        if !locked && !alert && ui.dialog.get().is_some(){Border{Grid.column:1,Grid.row_span:2,background:background.as_str(),{dialogs::view(vm.clone(),ui.clone())}}}
+        if !locked && !vm.status().is_empty(){Border{Grid.column:1,Grid.row:1,vertical_alignment:V::Top,background:accent.as_str(),padding:(16.0,12.0),
             Grid{column_definitions:"*,36",column_spacing:8.0,
                 TextBlock{text:vm.status(),foreground:"White",font_size:15.0,text_wrapping:ferroui_base::media::TextWrapping::Wrap},
                 Border{Grid.column:1,{phone_controls::flat("×",move||dismiss_status.clear_status())}}
             }
         }}
-        if alert {Border{Grid.row_span:2,{crate::alarm::view(vm.clone(),ui.clone())}}}
-        if ui.state::<crate::hardware::HardwareState>().open.get(){Border{Grid.row_span:3,vertical_alignment:V::Top,
+        if alert {Border{Grid.column:1,Grid.row_span:2,{crate::alarm::view(vm.clone(),ui.clone())}}}
+        if ui.state::<crate::hardware::HardwareState>().open.get(){Border{Grid.column_span:3,Grid.row_span:3,vertical_alignment:V::Top,
             on_loaded:move |event|if let Some(control)=event.source().and_then(|source|source.cast::<Control>()){phone_controls::reveal(&control);},
             {crate::hardware::view(vm.clone(),ui.clone())}
         }}
     }};
+    let screen = display::orient(screen, layout);
     ui.state::<crate::previews::PreviewCache>().presented(
         &route,
         ui.preview_obscured(&route) || !vm.status().is_empty(),

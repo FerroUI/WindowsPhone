@@ -7,9 +7,9 @@ mod motion;
 
 use crate::session::Session;
 use controller::Controller;
+use ferroui_base::Ref;
 use ferroui_base::input::{HoldingState, InputElement, Key, KeyModifiers};
 use ferroui_base::interactivity::RoutingStrategies;
-use ferroui_base::Ref;
 use ferroui_controls::{Control, Grid, TextBox};
 use ferroui_view::on_cleanup;
 use phone_domain::Route;
@@ -26,6 +26,14 @@ ferroui_base::ferro_thread_local! {
 pub(crate) fn cancel() {
     if let Some(controller) = ACTIVE.with(|slot| slot.borrow().upgrade()) {
         controller.cancel();
+    }
+}
+
+/// Abort sequences whose coordinate space is about to change. Native controls
+/// keep ordinary input ownership; only the canceled sequence's tail is absorbed.
+pub(crate) fn cancel_for_display_change() {
+    if let Some(controller) = ACTIVE.with(|slot| slot.borrow().upgrade()) {
+        controller.cancel_for_display_change();
     }
 }
 

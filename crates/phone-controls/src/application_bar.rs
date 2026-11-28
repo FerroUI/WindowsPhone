@@ -12,6 +12,8 @@ use ferroui_view::element::{Handler, PropEntry, PropValue};
 use ferroui_view::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
+mod layout;
+
 #[cfg(test)]
 #[path = "application_bar/layout_tests.rs"]
 mod layout_tests;
@@ -236,6 +238,8 @@ fn render_app_bar(
     minimized: bool,
 ) -> Element {
     let p = palette();
+    let placement = crate::application_bar_placement();
+    let landscape = placement.is_landscape();
     let mut primary = Vec::new();
     let mut more = None;
     let mut overflow = Vec::new();
@@ -254,7 +258,9 @@ fn render_app_bar(
             (host.write)(!(host.read)())
         }));
     }
-    let collapsed_mini = minimized && !expanded;
+    // The platform's Mini mode is a portrait affordance. Both landscape
+    // steering edges use the normal 72-reference-pixel command rail.
+    let collapsed_mini = minimized && !expanded && !landscape;
     let height = if collapsed_mini {
         APP_BAR_MINIMIZED_HEIGHT
     } else {
@@ -275,49 +281,34 @@ fn render_app_bar(
             .into_iter()
             .map(|command| dismiss_before_invoke(command, &host)),
     );
-    let count = primary.len();
-    let mut icons = uniform_grid()
-        .name("AppBarPrimaryCommands")
-        .columns(count.max(1) as i32)
-        // Center alignment measures the circle's 44-unit minimum, then jumps
-        // to the caption's desired width when labels appear. Stretch keeps
-        // the same equal command slots in both states; MaxWidth centers the
-        // bounded group while allowing four slots to fit a narrow viewport.
-        .horizontal_alignment(H::Stretch)
-        .max_width(count as f64 * 76.0);
-    for action in primary {
-        icons = icons.child(action);
-    }
-    let mut body = stack_panel().child(rsx! {Grid {
-        name:"AppBarCommands",column_definitions:"44,*,44",min_height:height,
-        Border {Grid.column:1,is_visible:!collapsed_mini,{icons}}
-        Border {Grid.column:2,vertical_alignment:V::Top,{more.unwrap_or(Element::Empty)}}
-    }});
-    if expanded && !overflow.is_empty() {
-        let mut menu = stack_panel()
-            .key("app-bar-menu")
-            .spacing(3.0)
-            .margin((20.0, 8.0, 20.0, 18.0))
-            .on_loaded(|event| {
-                if let Some(control) = event.source().and_then(|source| source.cast::<Control>()) {
-                    crate::reveal(&control);
-                }
-            });
-        for action in overflow {
-            menu = menu.child(action);
-        }
-        body = body.child(rsx! {ScrollViewer {name:"AppBarMenuScroll",
-        max_height:crate::tokens::app_menu_height(),
-        horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,
-        vertical_scroll_bar_visibility:ScrollBarVisibility::Auto,{menu}}});
-    }
+    let has_menu = expanded && !overflow.is_empty();
+    let width = layout::surface_width(placement, expanded, has_menu);
+    let body = layout::body(
+        primary,
+        more.unwrap_or(Element::Empty),
+        overflow,
+        expanded,
+        collapsed_mini,
+        height,
+        placement,
+    );
     border()
         .name("PhoneApplicationBar")
         .class("phone-app-bar")
-        .class(if minimized { "minimized" } else { "normal" })
+        .class(if minimized && !landscape {
+            "minimized"
+        } else {
+            "normal"
+        })
+        .class(match placement {
+            crate::ApplicationBarPlacement::Bottom => "portrait",
+            crate::ApplicationBarPlacement::Left => "landscape-left",
+            crate::ApplicationBarPlacement::Right => "landscape-right",
+        })
         .class(if expanded { "expanded" } else { "collapsed" })
         .background(p.surface)
-        .min_height(height)
+        .min_height(if landscape { 0.0 } else { height })
+        .width(width)
         // Commands supplied as dynamic components cannot be inspected above;
         // the bar observes their handled, bubbling click as a fallback.
         .with(move |control| close_on_command(control.upcast_ref(), host.clone()))

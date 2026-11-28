@@ -1,5 +1,6 @@
 import {notificationPermission} from './system-notifications.js';
 import {readStorageEnvironment} from './storage-environment.js';
+import {createDisplayObservation} from './display-environment.js';
 
 let current;
 export function refreshEnvironment() { current?.refresh(); }
@@ -9,6 +10,7 @@ export function refreshEnvironment() { current?.refresh(); }
 export function observeEnvironment(runtime, platform = globalThis) {
   current?.dispose();
   const navigator = platform.navigator || {};
+  const display = createDisplayObservation(platform);
   let battery, previous = '', disposed = false, inFlight = false, pending = false;
   let storage = {};
   const listeners = [];
@@ -20,6 +22,7 @@ export function observeEnvironment(runtime, platform = globalThis) {
     if (disposed) return;
     const next = JSON.stringify({
       platform: 'browser',
+      ...display(),
       online: typeof navigator.onLine === 'boolean' ? navigator.onLine : null,
       battery_percent: battery && Number.isFinite(battery.level)
         ? Math.round(Math.min(1, Math.max(0, battery.level)) * 100) : null,
@@ -52,6 +55,9 @@ export function observeEnvironment(runtime, platform = globalThis) {
   current = {refresh, dispose};
   listen(platform, 'online', publish);
   listen(platform, 'offline', publish);
+  listen(platform, 'resize', publish);
+  listen(platform, 'orientationchange', publish);
+  listen(platform.screen?.orientation, 'change', publish);
   listen(platform, 'focus', refresh);
   listen(platform, 'pageshow', refresh);
   listen(platform.document, 'visibilitychange', () => {

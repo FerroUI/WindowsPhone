@@ -1,7 +1,7 @@
 use crate::{native, pending::Session};
 #[cfg(target_os = "ios")]
 use phone_host::HostPermission;
-use phone_host::{platform::*, HostEnvironment, HostPlatform};
+use phone_host::{HostEnvironment, HostPlatform, platform::*};
 use std::rc::Rc;
 
 pub struct IosPlatform {
@@ -136,8 +136,11 @@ impl PlatformPlugin for IosPlatform {
 
     fn environment(&self) -> HostEnvironment {
         let (battery_percent, charging, power_saver) = native::power();
+        let (display_orientation, display_is_handheld) = native::display();
         HostEnvironment {
             platform: HostPlatform::Ios,
+            display_orientation,
+            display_is_handheld,
             battery_percent,
             charging,
             external_power: charging,

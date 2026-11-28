@@ -1,4 +1,4 @@
-use crate::{AppLifecycle, AppManifest, AppRegistration, session::Session};
+use crate::{session::Session, AppLifecycle, AppManifest, AppRegistration};
 use ferroui_view::prelude::Element;
 use phone_domain::{AppId, Route};
 use phone_state::PhoneViewModel;
@@ -8,7 +8,7 @@ mod events;
 mod reminders;
 mod search;
 pub use reminders::{
-    AppReminder, AppReminderSnapshot, MAX_APP_REMINDERS, MAX_PROVIDER_REMINDERS, ScopedAppReminder,
+    AppReminder, AppReminderSnapshot, ScopedAppReminder, MAX_APP_REMINDERS, MAX_PROVIDER_REMINDERS,
 };
 pub use search::LocalSearchResult;
 
@@ -201,6 +201,15 @@ impl AppRegistry {
             .and_then(|app| app.can_swipe)
             .is_some_and(|callback| callback(ui))
             || self.pivot_count(route, ui) > 0
+    }
+    /// Exact route policy; shell surfaces and unknown apps remain portrait.
+    pub fn orientations(&self, route: &Route, ui: &Session) -> crate::PageOrientations {
+        self.for_route(route)
+            .map(|app| {
+                app.route_orientations
+                    .map_or(app.supported_orientations, |read| read(route, ui))
+            })
+            .unwrap_or_default()
     }
     pub fn swipe(&self, vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, delta: f64) -> bool {
         self.for_route(&vm.route())

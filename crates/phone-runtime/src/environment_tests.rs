@@ -2,6 +2,41 @@ use super::*;
 use phone_domain::PhoneData;
 use phone_host::HostPlatform;
 
+#[test]
+fn display_observations_replace_edges_and_retire_stale_display_identity() {
+    use phone_host::DisplayOrientation;
+    let mut current = HostEnvironment {
+        platform: HostPlatform::Android,
+        display_orientation: Some(DisplayOrientation::LandscapeRight),
+        display_is_handheld: Some(true),
+        battery_percent: Some(73),
+        ..Default::default()
+    };
+    merge_environment(
+        &mut current,
+        HostEnvironment {
+            platform: HostPlatform::Android,
+            display_orientation: Some(DisplayOrientation::LandscapeLeft),
+            display_is_handheld: Some(true),
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        current.display_orientation,
+        Some(DisplayOrientation::LandscapeLeft)
+    );
+    merge_environment(
+        &mut current,
+        HostEnvironment {
+            platform: HostPlatform::Android,
+            ..Default::default()
+        },
+    );
+    assert_eq!(current.display_orientation, None);
+    assert_eq!(current.display_is_handheld, None);
+    assert_eq!(current.battery_percent, Some(73));
+}
+
 struct NetworkProvider {
     owns: bool,
     active: Cell<bool>,

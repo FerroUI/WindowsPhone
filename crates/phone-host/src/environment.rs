@@ -27,6 +27,20 @@ impl HostPlatform {
     }
 }
 
+/// Orientation of the rendered display, not a raw accelerometer reading.
+/// `LandscapeLeft` places the bottom/steering edge of an upright portrait
+/// phone on the left of the current view; `LandscapeRight` places it on the
+/// right. This agrees with UIKit's UIInterfaceOrientation, not UIDeviceOrientation.
+/// Hosts without a known portrait reference must leave the observation absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DisplayOrientation {
+    Portrait,
+    PortraitFlipped,
+    LandscapeLeft,
+    LandscapeRight,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum HostPermission {
@@ -56,6 +70,10 @@ impl HostPermission {
 #[serde(default)]
 pub struct HostEnvironment {
     pub platform: HostPlatform,
+    pub display_orientation: Option<DisplayOrientation>,
+    /// A host-reported phone/tablet presentation classification. Unknown is
+    /// distinct from a desktop display; viewport size alone is not evidence.
+    pub display_is_handheld: Option<bool>,
     pub battery_percent: Option<u8>,
     pub charging: Option<bool>,
     pub external_power: Option<bool>,
@@ -95,5 +113,29 @@ mod tests {
         assert_eq!(value.notification_permission, HostPermission::Unknown);
         assert_eq!(value.storage_quota_bytes, None);
         assert_eq!(value.charging, None);
+        assert_eq!(value.display_orientation, None);
+        assert_eq!(value.display_is_handheld, None);
+    }
+
+    #[test]
+    fn display_orientation_has_an_explicit_steering_edge_wire_contract() {
+        for (wire, orientation) in [
+            ("portrait", DisplayOrientation::Portrait),
+            ("portrait_flipped", DisplayOrientation::PortraitFlipped),
+            ("landscape_left", DisplayOrientation::LandscapeLeft),
+            ("landscape_right", DisplayOrientation::LandscapeRight),
+        ] {
+            let value: HostEnvironment = serde_json::from_value(serde_json::json!({
+                "display_orientation": wire,
+                "display_is_handheld": true,
+            }))
+            .unwrap();
+            assert_eq!(value.display_orientation, Some(orientation));
+            assert_eq!(value.display_is_handheld, Some(true));
+            assert_eq!(
+                serde_json::to_value(value).unwrap()["display_orientation"],
+                wire
+            );
+        }
     }
 }

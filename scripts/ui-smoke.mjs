@@ -31,6 +31,8 @@ import { verifyOutlookDrafts } from "./ui-outlook-drafts.mjs";
 import { verifyPhoneCalls } from "./ui-phone-calls.mjs";
 import { verifyHubPivots } from "./ui-hub-pivots.mjs";
 import { verifyPeoplePanorama } from "./ui-people-panorama.mjs";
+import { verifyPhotosPivot } from "./ui-photos-pivot.mjs";
+import { verifyDisplayOrientation } from "./ui-display-orientation.mjs";
 import { verifyMetroProgress } from "./ui-metro-progress.mjs";
 import { verifyNotificationGroups } from "./ui-notification-groups.mjs";
 import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget } from "./ui-input-geometry.mjs";
@@ -41,10 +43,10 @@ import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget 
 const site = path.resolve(process.argv[2] || "artifacts/site");
 const output = path.resolve(process.argv[3] || "artifacts/ui-smoke");
 const started = Date.now();
-// The settled-input suite completed 88 checks before its former 360s budget
-// expired during the final DPR checks. Allow 8 minutes for the full workload
-// and CI variation without extending any individual UI wait.
-const deadline = started + 480000;
+// The prior full suite took about 459 seconds. Retained Photos panes and both
+// handset orientations add five rendered interaction groups and their captures.
+// Reserve ten minutes for this workload without extending individual UI waits.
+const deadline = started + 600000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -63,7 +65,7 @@ const snapshot = async () => JSON.parse(await page.evaluate("phoneApp.inspectVie
 const state = async () => JSON.parse(await page.evaluate("phoneApp.exportData()"));
 const route = async () => JSON.parse(await page.evaluate("phoneApp.currentRoute()"));
 const healthy = () => {
-  assert(Date.now() < deadline, "UI verification exhausted the 8-minute suite budget");
+  assert(Date.now() < deadline, "UI verification exhausted the 10-minute suite budget");
   assert.equal(page.errors.length, 0, page.errors.join("\n"));
 };
 const button = element => /(?:Button|ToggleSwitch|CheckBox|PivotHeaderItem)$/.test(element.type);
@@ -74,9 +76,9 @@ const centreInside = (element, viewport) => {
   return x >= viewport.x && y >= viewport.y &&
     x < viewport.x + viewport.width && y < viewport.y + viewport.height;
 };
-const boundsInside = (element, viewport) => element.x >= viewport.x && element.y >= viewport.y &&
-  element.x + element.width <= viewport.x + viewport.width &&
-  element.y + element.height <= viewport.y + viewport.height;
+const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport.x - tolerance && element.y >= viewport.y - tolerance &&
+  element.x + element.width <= viewport.x + viewport.width + tolerance &&
+  element.y + element.height <= viewport.y + viewport.height + tolerance;
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
@@ -219,7 +221,10 @@ async function capture(name, {picker} = {}) {
   const screens = view?.elements.filter(element => element.name === "PhoneScreen") || [];
   assert.equal(screens.length, 1, `${name}: one native phone surface must remain mounted`);
   const viewport = {x: 0, y: 0, width: view.width, height: view.height};
-  assert(boundsInside(screens[0], viewport), `${name}: phone surface must fit the native viewport`);
+  // A portrait-only native screen may be rotated as a whole on a handheld.
+  // Its local width/height are intentionally portrait; the transformed bounds
+  // are the actual visible rectangle that must fit the host viewport.
+  assert(boundsInside(screens[0].renderedBounds, viewport, 0.01), `${name}: phone surface must fit the native viewport`);
   if (picker) {
     // Native picker popups belong to TopLevel's OverlayLayer. Their hit region
     // can cover PhoneScreen's center without being a descendant of that screen.
@@ -684,7 +689,7 @@ try {
   // failures in one opt-in run, while keeping every assertion a publication gate.
   const refinementFailures = [];
   for (const verify of [verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
-    verifyAlarmRefinements, verifyMetroControls, verifyHubPivots, verifyPeoplePanorama, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
+    verifyAlarmRefinements, verifyMetroControls, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
     verifyBrowserRefinements, verifyPimRefinements, verifyHostRefinements, verifySdkGames,
     verifyOfficeExpansion, verifyMediaLibraries, verifyConnectedApps, verifyMapsExpansion, verifyPlatformRefinements,
     verifyLiveTiles, verifyStartCustomization, verifyLockscreenDraft, verifyLiveFolder]) {

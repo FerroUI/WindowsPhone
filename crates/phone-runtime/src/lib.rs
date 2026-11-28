@@ -709,6 +709,10 @@ impl Drop for PhoneRuntime {
 }
 pub fn merge_environment(current: &mut HostEnvironment, observed: HostEnvironment) {
     current.platform = observed.platform;
+    // Geometry facts are one current display snapshot, not accumulated optional
+    // measurements. A removed/unknown display must retire the previous edge.
+    current.display_orientation = observed.display_orientation;
+    current.display_is_handheld = observed.display_is_handheld;
     macro_rules! optional{($($field:ident),*)=>{$(if observed.$field.is_some(){current.$field=observed.$field;})*};}
     optional!(
         battery_percent,

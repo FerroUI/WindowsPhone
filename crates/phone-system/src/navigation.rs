@@ -78,15 +78,21 @@ pub fn bar(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         .active
         .get()
         .is_some();
-    rsx! {Grid{background:"Black",column_definitions:"*,*,*",height:54.0,
-        Button{name:"HardwareBack",class:"phone-flat",automation_properties_name:"Back",horizontal_alignment:H::Stretch,horizontal_content_alignment:H::Center,
+    let placement = phone_controls::application_bar_placement();
+    let side = placement != phone_controls::ApplicationBarPlacement::Bottom;
+    let left = placement == phone_controls::ApplicationBarPlacement::Left;
+    rsx! {Grid{name:"PhoneNavigationBar",background:"Black",
+        column_definitions:if side {"*"} else {"*,*,*"},
+        row_definitions:if side {"*,*,*"} else {"*"},
+        height:if side {f64::NAN} else {54.0},width:if side {54.0} else {f64::NAN},
+        Button{name:"HardwareBack",Grid.row:if side && !left {2} else {0},class:"phone-flat",automation_properties_name:"Back",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
             on_click:move |_|crate::back(&back),
             on_holding:move |e|if e.holding_state()==HoldingState::Started && hold.state::<phone_alarm_service::AlarmState>().active.get_untracked().is_none(){hold.switcher_open.set(true);e.set_handled(true);},
             on_context_requested:move |e|{if context.state::<phone_alarm_service::AlarmState>().active.get_untracked().is_none(){context.switcher_open.set(true);}e.set_handled(true);},
             {icon(Icon::Back,23.0,"White")}},
-        Button{name:"HardwareStart",Grid.column:1,class:"phone-flat",automation_properties_name:"Start",horizontal_alignment:H::Stretch,horizontal_content_alignment:H::Center,
+        Button{name:"HardwareStart",Grid.column:if side {0} else {1},Grid.row:if side {1} else {0},class:"phone-flat",automation_properties_name:"Start",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
             is_enabled:!alarm,on_click:move |_|crate::home(&home),{icon(Icon::Windows,25.0,"White")}},
-        Button{name:"HardwareSearch",Grid.column:2,class:"phone-flat",automation_properties_name:"Search",horizontal_alignment:H::Stretch,horizontal_content_alignment:H::Center,
+        Button{name:"HardwareSearch",Grid.column:if side {0} else {2},Grid.row:if side && left {2} else {0},class:"phone-flat",automation_properties_name:"Search",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
             is_enabled:!alarm,on_click:move |_|search.navigate(Route::Search),{icon(Icon::Search,22.0,"White")}}
     }}
 }

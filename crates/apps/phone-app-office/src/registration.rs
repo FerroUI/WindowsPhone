@@ -1,9 +1,16 @@
-use phone_sdk::{AppRegistration, session::Session};
+use phone_sdk::{session::Session, AppRegistration};
 use phone_state::PhoneViewModel;
 use std::rc::Rc;
 
 pub fn registration() -> AppRegistration {
     AppRegistration::builtin(phone_domain::AppId::Office, crate::view)
+        .with_route_orientations(|route, _| {
+            if matches!(route, phone_domain::Route::Document(_)) {
+                phone_sdk::PageOrientations::PortraitOrLandscape
+            } else {
+                phone_sdk::PageOrientations::Portrait
+            }
+        })
         .with_route_pivot_count(|route, ui| {
             if !matches!(route, phone_domain::Route::App(phone_domain::AppId::Office)) {
                 return 0;
@@ -72,6 +79,14 @@ mod tests {
         ui.pivot.set(1);
         assert_eq!(registry.pivot_count(&root, &ui), 2);
         assert!(!registry.can_swipe(&Route::Document(1), &ui));
+        assert_eq!(
+            registry.orientations(&root, &ui),
+            phone_sdk::PageOrientations::Portrait
+        );
+        assert_eq!(
+            registry.orientations(&Route::Document(1), &ui),
+            phone_sdk::PageOrientations::PortraitOrLandscape
+        );
         let state = ui.state::<phone_office_support::OfficeSession>();
         state.show_find.set(true);
         ui.query.set("a document".into());

@@ -24,6 +24,7 @@ pub fn registration() -> AppRegistration {
         AppManifest::new(APP_ID, TITLE, Icon::Note).category(AppCategory::Utility),
         view,
     )
+    .with_supported_orientations(PageOrientations::PortraitOrLandscape)
 }
 
 fn view(cx: AppContext) -> Element {

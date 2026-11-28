@@ -1,4 +1,4 @@
-use ferroui_base::{layout::Orientation, BoxedValue};
+use ferroui_base::{BoxedValue, layout::Orientation};
 use ferroui_controls::ItemsSource;
 use ferroui_view::prelude::*;
 use phone_domain::Photo;
@@ -35,7 +35,13 @@ impl Rows {
 
 /// Three-column rows virtualize vertically through FerroUI's native ListBox panel.
 /// Sources and recycling templates keep their identities through clock/menu renders.
-pub fn view(photos: Vec<Photo>, edge: f64, ui: Rc<Session>) -> Element {
+pub fn view(
+    name: &'static str,
+    photos: Vec<Photo>,
+    edge: f64,
+    ui: Rc<Session>,
+    position: Rc<phone_controls::GroupedListState>,
+) -> Element {
     rerender(move || {
         let cached = use_hook(|| Rc::new(RefCell::new(Rows::new(photos.clone(), edge))));
         let source = {
@@ -75,7 +81,10 @@ pub fn view(photos: Vec<Photo>, edge: f64, ui: Rc<Session>) -> Element {
                 })
             }
         });
-        rsx! {ListBox{class:"phone-list",margin:(20.0,12.0,12.0,0.0),
+        let position = position.clone();
+        rsx! {ListBox{name:name,class:"phone-list",margin:(20.0,12.0,12.0,0.0),
+        auto_scroll_to_selected_item:false,
+        with:move |list|phone_controls::attach_grouped_list(list,position.clone()),
         items_source:source,item_template:template}}
     })
 }

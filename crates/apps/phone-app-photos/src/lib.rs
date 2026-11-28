@@ -1,12 +1,13 @@
 mod albums;
 mod state;
 pub use state::PhotosSession;
+mod hub;
 mod photo_grid;
-use ferroui_base::layout::{HorizontalAlignment as H, Orientation};
+use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_view::prelude::*;
-use phone_controls::{action, app_bar, flat, pivot, Icon};
+use phone_controls::{Icon, action, app_bar, flat};
 use phone_domain::{Action, Photo};
-use phone_sdk::{common::*, images, session::Session};
+use phone_sdk::{common::content_page, images, session::Session};
 use phone_state::{HostRequest, PhoneViewModel};
 use std::rc::Rc;
 
@@ -23,140 +24,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         }
         return viewer(vm, ui, photo);
     }
-    let selected = ui.pivot.get().min(2);
-    let mut tabs = stack_panel()
-        .orientation(Orientation::Horizontal)
-        .margin((20.0, 0.0));
-    for (i, label) in ["all", "albums", "favorites"].iter().enumerate() {
-        let switch = ui.clone();
-        tabs = tabs.child(pivot(label, i == selected, move || {
-            switch.state::<PhotosSession>().selecting.set(false);
-            switch
-                .state::<PhotosSession>()
-                .selection
-                .set(Default::default());
-            switch.pivot.set(i);
-        }));
-    }
-    let tabs = phone_controls::pivot_header(tabs.into(), ["all", "albums", "favorites"][selected]);
-    let album = ui.state::<PhotosSession>().album.get();
-    let selecting = ui.state::<PhotosSession>().selecting.get();
-    let content = if selected == 1 && album.is_none() {
-        albums::list(vm.clone(), ui.clone())
-    } else {
-        let visible = if selecting {
-            photos
-        } else {
-            albums::visible(&vm, &ui)
-        };
-        if visible.is_empty() {
-            scroll(empty(
-                if selected == 2 {
-                    "your favorites"
-                } else {
-                    "your photos"
-                },
-                if selected == 2 {
-                    "Open a photo and tap the heart to add it here."
-                } else {
-                    "Add photos or take a picture to fill your Camera Roll."
-                },
-            ))
-        } else {
-            let size = ((vm.viewport().0.min(400.0) - 56.0) / 3.0).max(70.0);
-            photo_grid::view(visible, size, ui.clone())
-        }
-    };
-    let album_header = if selected == 1 {
-        album.and_then(|id| {
-            albums::read(&vm)
-                .ok()
-                .and_then(|value| value.albums.get(id).map(|group| group.name.clone()))
-        })
-    } else {
-        None
-    };
-    let mut header = stack_panel().child(tabs);
-    if let Some(name) = album_header {
-        header = header.child(border().margin((20.0, 6.0)).child(text(&name, 28.0)));
-    }
-    if selecting {
-        header = header.child(border().margin((20.0, 6.0)).child(muted(
-            &format!(
-                "{} selected",
-                ui.state::<PhotosSession>().selection.get().len()
-            ),
-            16.0,
-        )));
-    }
-    let body = rsx! {Grid{row_definitions:"Auto,*",{header} Border{Grid.row:1,{content}}}};
-    let import = vm.clone();
-    let camera = vm.clone();
-    let more = ui.clone();
-    let new_vm = vm.clone();
-    let new_ui = ui.clone();
-    let mut secondary = vec![
-        flat("new album", move || albums::create(&new_vm, &new_ui, None)),
-        flat("select favorites", {
-            let ui = ui.clone();
-            move || {
-                ui.pivot.set(2);
-                ui.menu.set(false);
-            }
-        }),
-    ];
-    if let Some(id) = album.filter(|_| selected == 1) {
-        let (edit_vm, edit_ui, rename_vm, rename_ui, delete_vm, delete_ui) = (
-            vm.clone(),
-            ui.clone(),
-            vm.clone(),
-            ui.clone(),
-            vm.clone(),
-            ui.clone(),
-        );
-        secondary.push(flat("add or remove photos", move || {
-            edit_ui.menu.set(false);
-            albums::select(&edit_vm, &edit_ui, id);
-        }));
-        secondary.push(flat("rename album", move || {
-            albums::rename(&rename_vm, &rename_ui, id)
-        }));
-        secondary.push(flat("delete album", move || {
-            albums::delete(&delete_vm, &delete_ui, id)
-        }));
-    }
-    let actions = if selecting {
-        let save_vm = vm.clone();
-        let save_ui = ui.clone();
-        let cancel = ui.clone();
-        vec![
-            action(Icon::Check, "done", move || {
-                albums::save_selection(&save_vm, &save_ui)
-            }),
-            action(Icon::Close, "cancel", move || {
-                cancel.state::<PhotosSession>().selecting.set(false);
-                cancel
-                    .state::<PhotosSession>()
-                    .selection
-                    .set(Default::default());
-            }),
-        ]
-    } else {
-        vec![
-            action(Icon::Plus, "add photos", move || {
-                import.request(HostRequest::ImportPhotos)
-            }),
-            action(Icon::Camera, "camera", move || {
-                camera.navigate(phone_domain::Route::App(phone_domain::AppId::Camera))
-            }),
-            action(Icon::More, "more", move || more.menu.update(|v| *v = !*v)),
-        ]
-    };
-    page(
-        "photos",
-        body,
-        app_bar(actions, ui.menu.get() && !selecting, secondary),
-    )
+    hub::view(vm, ui)
 }
 
 fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
@@ -172,26 +40,7 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
     let zoom = ui.state::<crate::PhotosSession>().zoom.get();
     let zoom_in = ui.clone();
     let zoom_out = ui.clone();
-    let mut picture = grid().background("Black").clip_to_bounds(true);
-    if zoom > 1.0 {
-        picture = picture.child(
-            scroll_viewer()
-                .horizontal_scroll_bar_visibility(
-                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
-                )
-                .vertical_scroll_bar_visibility(
-                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
-                )
-                .child(
-                    border()
-                        .width(vm.viewport().0.min(400.0) * zoom)
-                        .height((vm.viewport().1 - 180.0).max(200.0) * zoom)
-                        .child(images::photo_fit(&photo.source)),
-                ),
-        );
-    } else {
-        picture = picture.child(images::photo_fit(&photo.source));
-    }
+    let picture = viewer_image(photo.source.clone(), zoom);
     let previous = ui.clone();
     let next = ui.clone();
     let all = albums::visible(&vm, &ui)
@@ -267,14 +116,80 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
             close.menu.set(false);
         }));
     }
-    rsx! {Grid{row_definitions:"Auto,*,Auto",{navigation}
-        Border{Grid.row:1,{picture}}
-        Border{Grid.row:2,{app_bar(vec![
-            action(Icon::Heart,if photo.favorite{"remove favorite"}else{"favorite"},move||favorite.dispatch(Action::ToggleFavoritePhoto(id))),
-            action(Icon::Share,"share",move||sharing.request(HostRequest::Share{title:name.clone(),text:name.clone(),url:source.clone()})),
-            action(Icon::More,"more",move||more.menu.update(|v|*v=!*v)),
-        ],ui.menu.get(),secondary)}}
-    }}
+    content_page(
+        rsx! {Grid{name:"PhotosViewer",row_definitions:"Auto,*",{navigation}
+            Border{Grid.row:1,{picture}}
+        }},
+        app_bar(
+            vec![
+                action(
+                    Icon::Heart,
+                    if photo.favorite {
+                        "remove favorite"
+                    } else {
+                        "favorite"
+                    },
+                    move || favorite.dispatch(Action::ToggleFavoritePhoto(id)),
+                ),
+                action(Icon::Share, "share", move || {
+                    sharing.request(HostRequest::Share {
+                        title: name.clone(),
+                        text: name.clone(),
+                        url: source.clone(),
+                    })
+                }),
+                action(Icon::More, "more", move || more.menu.update(|v| *v = !*v)),
+            ],
+            ui.menu.get(),
+            secondary,
+        ),
+    )
+}
+
+/// Zoom derives from the arranged image aperture. This includes the actual
+/// shell tray/navigation rails, caption and command placement in each rotation.
+fn viewer_image(source: String, zoom: f64) -> Element {
+    rerender(move || -> Element {
+        let aperture = use_signal(ferroui_base::Size::default);
+        let size = aperture.get();
+        let picture = if zoom > 1.0 {
+            scroll_viewer()
+                .name("PhotosZoomScroll")
+                .horizontal_scroll_bar_visibility(
+                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
+                )
+                .vertical_scroll_bar_visibility(
+                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
+                )
+                .child(
+                    border()
+                        .name("PhotosZoomContent")
+                        .width(size.width * zoom)
+                        .height(size.height * zoom)
+                        .child(images::photo_fit(&source)),
+                )
+                .into()
+        } else {
+            images::photo_fit(&source)
+        };
+        grid()
+            .name("PhotosViewerImage")
+            .background("Black")
+            .clip_to_bounds(true)
+            .on_size_changed(move |event| {
+                let size = event.new_size();
+                if size.width.is_finite()
+                    && size.height.is_finite()
+                    && size.width > 0.0
+                    && size.height > 0.0
+                    && aperture.get_untracked() != size
+                {
+                    aperture.set(size);
+                }
+            })
+            .child(picture)
+            .into()
+    })
 }
 
 fn step(ui: &Session, ids: &[u64], current: u64, direction: isize) {
