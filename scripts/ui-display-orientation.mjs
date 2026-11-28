@@ -109,18 +109,38 @@ export async function verifyDisplayOrientation(ctx) {
       "the complete native caption uses its landscape lane beyond the old 76-unit portrait cap");
     assert.equal(named(view, "AppBarAction-remove favorite")?.automationName, "remove favorite");
   };
-  const inside = (child, parent) => child.x >= parent.x - 1 && child.y >= parent.y - 1
+  const inside = (child, parent) => child.width > 0 && child.height > 0
+    && parent.width > 0 && parent.height > 0 && child.x >= parent.x - 1 && child.y >= parent.y - 1
     && child.x + child.width <= parent.x + parent.width + 1
     && child.y + child.height <= parent.y + parent.height + 1;
+  const visibleText = (view, value, parent) => view.elements.find(text => text.type === "TextBlock"
+    && text.text === value && text.opacity === 1 && inside(bounds(text), parent));
+  const paintedText = async (view, text, name) => {
+    const box = bounds(text), image = await capture(name);
+    const sx = image.width / view.width, sy = image.height / view.height;
+    const left = Math.ceil(box.x * sx), top = Math.ceil(box.y * sy);
+    const right = Math.floor((box.x + box.width) * sx), bottom = Math.floor((box.y + box.height) * sy);
+    assert(left >= 0 && top >= 0 && right <= image.width && bottom <= image.height
+      && right > left && bottom > top, "the exact contact text has positive captured bounds");
+    let white = 0;
+    for (let y = top; y < bottom; y++) for (let x = left; x < right; x++)
+      if (image.pixel(x, y).every(channel => channel >= 180)) white++;
+    assert(white >= 24 * sx * sy && white < (right - left) * (bottom - top) / 2,
+      `${name}: the exact contact text paints distinct white ink inside its native bounds (${white} pixels)`);
+  };
   const visibleContact = view => {
     const list = named(view, "PeopleAllList");
     if (!list) return;
     const viewport = bounds(list);
-    return view.elements.find(row => /Button$/.test(row.type) && row.hit && row.enabled !== false
-      && contactsByName.has(row.automationName) && inside(bounds(row), viewport)
-      && view.elements.some(text => text.type === "TextBlock" && text.text === row.automationName
-        && text.hit && text.opacity === 1 && inside(bounds(text), bounds(row))
-        && inside(bounds(text), viewport)));
+    return view.elements.find(row => {
+      if (!/Button$/.test(row.type) || !row.hit || row.enabled === false
+        || !contactsByName.has(row.automationName) || !inside(bounds(row), viewport)) return false;
+      // `hit` reports the native centre-point winner, not whether text paints.
+      // A row Button can own that input while its visible TextBlock does not.
+      // Require input on the real row and verify its exact label in PNG pixels.
+      const text = visibleText(view, row.automationName, bounds(row));
+      return text && inside(bounds(text), viewport);
+    });
   };
   const rail = async (edge, expanded = false) => until(async () => {
     const view = await snapshot(), nav = named(view, "PhoneNavigationBar"), bar = named(view, "PhoneApplicationBar");
@@ -206,17 +226,23 @@ export async function verifyDisplayOrientation(ctx) {
       await isRoute({ App: "People" });
       const row = await targetFor(visibleContact, "real contact text and row inside the rotated People list");
       const selectedContact = contactsByName.get(row.automationName);
+      const rowView = await snapshot();
+      await paintedText(rowView, visibleText(rowView, selectedContact.name, bounds(row)),
+        "display-people-visible-contact-on-landscape-handset");
       await tapElement(row);
       await isRoute({ Contact: selectedContact.id });
-      await until(async () => {
-        const view = await snapshot();
-        return inputGeometryReady(view) && !named(view, "PeoplePanorama")
-          && view.elements.some(element => element.type === "TextBlock"
-            && element.text === selectedContact.name && element.opacity === 1 && element.hit);
+      const detail = await until(async () => {
+        const view = await snapshot(), page = named(view, "PhonePage");
+        if (!page || !inputGeometryReady(view) || named(view, "PeoplePanorama")) return;
+        const text = visibleText(view, selectedContact.name, bounds(page));
+        return text ? { view, text } : undefined;
       }, "rotated native row opens the exact visible contact detail");
+      await paintedText(detail.view, detail.text, "display-people-contact-detail-on-landscape-handset");
       await tap("HardwareBack"); await isRoute({ App: "People" });
-      await targetFor(visibleContact, "real contact rows restored after rotated Back");
-      await capture("display-people-portrait-on-landscape-handset");
+      const restoredRow = await targetFor(visibleContact, "real contact rows restored after rotated Back");
+      const restoredView = await snapshot();
+      await paintedText(restoredView, visibleText(restoredView, restoredRow.automationName, bounds(restoredRow)),
+        "display-people-portrait-on-landscape-handset");
       await tap("HardwareStart"); await isRoute("Start");
       const start = await until(async () => {
         const view = await snapshot();
