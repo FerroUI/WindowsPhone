@@ -16,7 +16,7 @@ impl NativeContact {
 }
 
 impl Controller {
-    fn cancel_native_controls(&self) {
+    pub(super) fn cancel_native_controls(&self) {
         let Some(root) = self.root.upgrade() else { return };
         // Retire control-owned completion state before releasing pointers.
         // A plain capture loss would otherwise turn the final swipe distance

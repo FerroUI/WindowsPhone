@@ -123,9 +123,12 @@ jobs:
       - name: Build Windows Phone
         if: steps.reuse.outputs.artifact_id == ''
         run: bash scripts/build-browser.sh
-      - name: Save compiled framework and app
+      - name: Save Cargo build outputs
         uses: actions/cache/save@v4
-        if: steps.reuse.outputs.artifact_id == '' && steps.build-cache.outputs.cache-hit != 'true'
+        # A failed app assertion must not discard a completed cold framework
+        # build. Keep the same strict compiler/framework/build-key boundaries;
+        # Cargo checks the app sources and missing outputs on the next run.
+        if: "!cancelled() && steps.reuse.outputs.artifact_id == '' && steps.build-cache.outcome == 'success' && steps.build-cache.outputs.cache-hit != 'true'"
         with:
           path: |
             target
