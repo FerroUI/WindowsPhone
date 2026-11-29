@@ -143,6 +143,8 @@ export async function verifyHardwareCamera(ctx) {
       await until(async () => (await state()).photos.length === before.photos.length + 1, "one hardware shutter saves one local JPEG");
       await rememberPhotos();
       await isRoute({ App: "Office" }); await restricted();
+      assert(!named(await snapshot(), "CameraStatus"),
+        "restricted Camera never exposes the global status channel of the covered app");
       assert.deepEqual((await state()).documents, before.documents, "capturing does not commit the covered Office form");
       await capture("hardware-restricted-photo-saved");
       await clickName("AppBarMore");

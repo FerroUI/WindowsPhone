@@ -31,7 +31,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         }
         Border{Grid.row:1,padding:(20.0,12.0),StackPanel{spacing:4.0,
             {muted(if restricted{"unlock to view camera roll"}else{"Keep your moments."},16.0)}
-            if !status.is_empty(){TextBlock{name:"CameraStatus",text:status,font_size:14.0,text_wrapping:ferroui_base::media::TextWrapping::Wrap}}
+            if !restricted && !status.is_empty(){TextBlock{name:"CameraStatus",text:status,font_size:14.0,text_wrapping:ferroui_base::media::TextWrapping::Wrap}}
         }}
     }};
     let content = page(
