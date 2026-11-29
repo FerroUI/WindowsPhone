@@ -19,6 +19,7 @@ pub fn set_motion_enabled(enabled: bool) {
     if changed {
         crate::progress::refresh_motion();
         crate::panorama::refresh_motion();
+        crate::scroll_indicator::refresh_motion();
     }
 }
 

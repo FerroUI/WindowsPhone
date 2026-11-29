@@ -69,7 +69,9 @@ export async function verifyMediaLibraries(ctx) {
         element.automationName==='queue · 2 items'), 'return link selects the real player pane and retains its queue');
       assert(!(await snapshot()).elements.some(element=>element.name==='PhoneVolumePanel'));
       await capture('volume-mini-player-return-to-player');
-      await clickName('HardwareStart'); await clickLabel('Power and lock'); await clickLabel('Volume up');
+      await clickName('HardwareStart'); await clickLabel('Power and lock');
+      await control(element=>element.name==='PhoneScreenOff','screen off after Power');
+      await clickLabel('Power and lock'); await clickLabel('Volume up');
       await textPresent('Library song A');
       assert(!(await snapshot()).elements.some(element=>element.name==='VolumeNowPlaying'),
         'locked playback metadata cannot navigate into an app');
@@ -77,7 +79,7 @@ export async function verifyMediaLibraries(ctx) {
       await until(async()=> (await snapshot()).elements.some(element=>
         element.name==='VolumeTransport-toggle'&&element.automationName==='Resume playback'), 'locked playback controls remain usable');
       await capture('volume-mini-player-locked');
-      await clickLabel('Power and lock');
+      await clickLabel('Close volume controls'); await clickLabel('Unlock');
       assert.deepEqual((await state()).tracks,fixture.tracks,'transport and navigation preserve the media library');
       await load(fixture);
     });

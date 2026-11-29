@@ -17,6 +17,7 @@ mod paths;
 mod pickers;
 mod pivot_host;
 mod progress;
+mod scroll_indicator;
 mod sliders;
 mod switches;
 mod templates;
@@ -38,6 +39,7 @@ pub use pickers::{
 };
 pub use pivot_host::{PivotPage, pivot_pages};
 pub use progress::{activity_progress, progress};
+pub use scroll_indicator::{scroll_indicators, scroll_indicators_scoped};
 pub use theme::{install_theme, set_palette};
 pub use tilt::attach_press_tilt;
 pub use tokens::*;

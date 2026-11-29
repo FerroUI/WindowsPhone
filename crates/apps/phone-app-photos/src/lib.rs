@@ -3,6 +3,7 @@ mod state;
 pub use state::PhotosSession;
 mod hub;
 mod photo_grid;
+mod viewer;
 use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_view::prelude::*;
 use phone_controls::{ApplicationBar, Icon, action, flat};
@@ -37,10 +38,9 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
     let remove_ui = ui.clone();
     let removed_source = photo.source.clone();
     let more = ui.clone();
-    let zoom = ui.state::<crate::PhotosSession>().zoom.get();
     let zoom_in = ui.clone();
     let zoom_out = ui.clone();
-    let picture = viewer_image(photo.source.clone(), zoom);
+    let picture = viewer::image(vm.clone(), ui.clone(), &photo);
     let previous = ui.clone();
     let next = ui.clone();
     let all = albums::visible(&vm, &ui)
@@ -145,52 +145,6 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
         )
         .with_background_opacity(0.5),
     )
-}
-
-/// Zoom derives from the arranged image aperture. This includes the actual
-/// shell tray/navigation rails, caption and command placement in each rotation.
-fn viewer_image(source: String, zoom: f64) -> Element {
-    rerender(move || -> Element {
-        let aperture = use_signal(ferroui_base::Size::default);
-        let size = aperture.get();
-        let picture = if zoom > 1.0 {
-            scroll_viewer()
-                .name("PhotosZoomScroll")
-                .horizontal_scroll_bar_visibility(
-                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
-                )
-                .vertical_scroll_bar_visibility(
-                    ferroui_controls::primitives::ScrollBarVisibility::Hidden,
-                )
-                .child(
-                    border()
-                        .name("PhotosZoomContent")
-                        .width(size.width * zoom)
-                        .height(size.height * zoom)
-                        .child(images::photo_fit(&source)),
-                )
-                .into()
-        } else {
-            images::photo_fit(&source)
-        };
-        grid()
-            .name("PhotosViewerImage")
-            .background("Black")
-            .clip_to_bounds(true)
-            .on_size_changed(move |event| {
-                let size = event.new_size();
-                if size.width.is_finite()
-                    && size.height.is_finite()
-                    && size.width > 0.0
-                    && size.height > 0.0
-                    && aperture.get_untracked() != size
-                {
-                    aperture.set(size);
-                }
-            })
-            .child(picture)
-            .into()
-    })
 }
 
 fn step(ui: &Session, ids: &[u64], current: u64, direction: isize) {

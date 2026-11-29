@@ -156,6 +156,14 @@ fn shared_content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> E
             }});
         }
     }
+    let content = rsx! {Grid{name:"AppsRoot",row_definitions:"Auto,*",{header}{scroll}for overlay in overlays{{overlay}}}};
+    let content = phone_controls::scroll_indicators_scoped(
+        "Apps",
+        vm.document_epoch(),
+        Some("AppsScroll"),
+        content,
+    );
+    let mut layers = vec![content];
     if !searching && ui.alphabet.get() {
         let cell = ((crate::shell::phone_size(&vm).0 - 40.0) / 4.0 - 10.0).max(44.0);
         let mut cells = Vec::<Element>::new();
@@ -171,9 +179,10 @@ fn shared_content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> E
         let alphabet = rsx! {UniformGrid{columns:4,margin:(20.0,24.0),horizontal_alignment:H::Stretch,
             for cell in cells{{cell}}
         }};
-        overlays.push(rsx!{Border{Grid.row_span:2,background:common::bg(&vm).as_str(),{common::scroll(alphabet)}}});
+        layers.push(rsx! {Border{background:common::bg(&vm).as_str(),{common::scroll(alphabet)}}});
     }
-    rsx! {Grid{name:"AppsRoot",row_definitions:"Auto,*",{header}{scroll}for overlay in overlays{{overlay}}}}
+    // Keep the catalog's parent chain stable while an alphabet overlay opens.
+    rsx! {Grid{for layer in layers{{layer}}}}
 }
 
 fn app_square(app: &phone_sdk::AppManifest, accent: &str) -> Element {

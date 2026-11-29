@@ -180,4 +180,4 @@ fn commands(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

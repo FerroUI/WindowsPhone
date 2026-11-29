@@ -72,7 +72,7 @@ pub fn registration() -> AppRegistration {
         })
 }
 
-fn swipe(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, delta: f64) -> bool {
+pub(super) fn swipe(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, delta: f64) -> bool {
     let Some(id) = ui.selected.get_untracked() else {
         return false;
     };

@@ -91,7 +91,7 @@ pub fn can_go_back() -> bool {
 pub fn open_app(name: &str) {
     if let Some(vm) = crate::app::model() {
         if let Some(app) = AppId::ALL.iter().find(|app| app.label() == name) {
-            vm.navigate(Route::App(*app));
+            phone_ui::launch_builtin(&vm, *app);
         }
     }
 }

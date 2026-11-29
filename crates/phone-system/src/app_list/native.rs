@@ -6,8 +6,8 @@ use ferroui_base::{
     media::FontWeight,
 };
 use ferroui_view::prelude::*;
-use phone_controls::{flat, icon, GroupedListState, Icon, ListGroup};
-use phone_host::{platform::*, HostRequest};
+use phone_controls::{GroupedListState, Icon, ListGroup, flat, icon};
+use phone_host::{HostRequest, platform::*};
 use phone_state::PhoneViewModel;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 const DEVICE_APP: &str = "org.ferroui.device";
@@ -241,7 +241,7 @@ fn content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> Element 
     let sticky = memory.groups.current_group();
     let alphabet = ui.alphabet;
     let header = super::search::header(vm.clone(), ui.clone());
-    let mut content = rsx! {Grid{row_definitions:"Auto,*",
+    let content = rsx! {Grid{row_definitions:"Auto,*",
         {header}
         Border{Grid.row:1,{list}}
         if !searching {if let Some(letter)=sticky {Grid{Grid.row:1,clip_to_bounds:true,
@@ -252,6 +252,13 @@ fn content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> Element 
         }}}
         if count==0{Border{Grid.row:1,margin:20.0,{common::empty("no results","Try a different app name.")}}}
     }};
+    let content = phone_controls::scroll_indicators_scoped(
+        "NativeApps",
+        vm.document_epoch(),
+        Some("NativeAllAppsList"),
+        content,
+    );
+    let mut layers = vec![content];
     if !searching && ui.alphabet.get() {
         let mut cells = uniform_grid().columns(4).margin((20.0, 24.0));
         let cell = ((crate::shell::phone_size(&vm).0 - 40.0) / 4.0 - 10.0).max(44.0);
@@ -262,12 +269,15 @@ fn content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> Element 
             let palette = phone_controls::palette();
             cells=cells.child(rsx!{Button{name:format!("AppJump-{letter}"),class:"phone-flat",height:cell,margin:5.0,is_enabled:index.is_some(),background:if index.is_some(){palette.accent.as_str()}else{palette.subtle},horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,vertical_content_alignment:V::Center,automation_properties_name:format!("Jump to {letter}"),on_click:move|_|{alphabet.set(false);grouped.jump(&letter.to_string());},TextBlock{text:letter.to_string(),font_size:37.0,foreground:if index.is_some(){"White"}else{palette.secondary}}}});
         }
-        content = rsx! {Grid{{content}Border{background:common::bg(&vm).as_str(),{common::scroll(cells.into())}}}};
+        layers.push(
+            rsx! {Border{background:common::bg(&vm).as_str(),{common::scroll(cells.into())}}},
+        );
     }
     if let Some(app) = state.selected.get() {
-        content = rsx! {Grid{{content}{actions(vm,ui,app)}}};
+        layers.push(actions(vm, ui, app));
     }
-    content
+    // Menus cover the retained list; they do not reparent its native scroller.
+    rsx! {Grid{for layer in layers{{layer}}}}
 }
 
 fn group_header(vm: &PhoneViewModel, alphabet: Signal<bool>, name: &str, letter: &str) -> Element {

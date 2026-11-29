@@ -5,7 +5,7 @@ use crate::{
 };
 use ferroui_base::layout::Orientation;
 use ferroui_view::prelude::*;
-use phone_controls::{action, app_bar, flat, input, pivot, Icon};
+use phone_controls::{Icon, action, app_bar, app_bar_menu_item, input, pivot};
 use phone_domain::Note;
 use phone_sdk::{common::*, session::Session};
 use phone_state::PhoneViewModel;
@@ -34,12 +34,12 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, library: Library) -> Elemen
                 let id = section.id;
                 let name = section.name.clone();
                 let (model, state) = (vm.clone(), ui.clone());
-                menu.push(flat("rename section", move || {
+                menu.push(app_bar_menu_item("rename section", move || {
                     commands::rename(model.clone(), state.clone(), id, true, name.clone())
                 }));
                 if id != QUICK_NOTES {
                     let (model, state) = (vm.clone(), ui.clone());
-                    menu.push(flat("delete section", move || {
+                    menu.push(app_bar_menu_item("delete section", move || {
                         commands::delete(model.clone(), state.clone(), id, true)
                     }));
                 }
@@ -146,7 +146,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, library: Library) -> Elemen
                 }
                 let name = notebook.name.clone();
                 let (model, state) = (vm.clone(), ui.clone());
-                menu.push(flat("rename notebook", move || {
+                menu.push(app_bar_menu_item("rename notebook", move || {
                     commands::rename(model.clone(), state.clone(), id, false, name.clone())
                 }));
                 if !notebook
@@ -155,7 +155,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, library: Library) -> Elemen
                     .any(|section| section.id == QUICK_NOTES)
                 {
                     let (model, state) = (vm.clone(), ui.clone());
-                    menu.push(flat("delete notebook", move || {
+                    menu.push(app_bar_menu_item("delete notebook", move || {
                         commands::delete(model.clone(), state.clone(), id, false)
                     }));
                 }

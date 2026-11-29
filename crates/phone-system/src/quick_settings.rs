@@ -1,8 +1,8 @@
 use crate::session::Session;
 use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_view::prelude::*;
-use phone_controls::{icon, Icon};
-use phone_domain::{AppId, Route};
+use phone_controls::{Icon, icon};
+use phone_domain::Route;
 use phone_sdk::{device, host::platform::*};
 use phone_state::PhoneViewModel;
 use std::rc::Rc;
@@ -81,17 +81,32 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, peek: bool) -> Element {
         let info = observed
             .map(|v| device::value_label(&v.value))
             .unwrap_or_default();
+        let opens_page = matches!(key.as_str(), "camera" | "brightness")
+            || (native
+                && (matches!(
+                    control,
+                    Some(
+                        DeviceControl::Brightness
+                            | DeviceControl::RingerVolume
+                            | DeviceControl::MediaVolume
+                            | DeviceControl::AlarmVolume
+                            | DeviceControl::ScreenTimeout
+                    )
+                ) || observed.is_none_or(|value| value.access != ControlAccess::Writable)));
+        let available =
+            available && crate::hardware_input::can_use_quick_action(&vm, &ui, opens_page);
         grid=grid.child(rsx!{Button{Grid.column:(index%4)as i32,Grid.row:(index/4)as i32,class:"phone-flat",height:96.0,padding:0.0,
             is_enabled:available,horizontal_content_alignment:H::Stretch,automation_properties_name:action_name,
             on_click:move |_|{
-                if key=="camera"{session.locked.set(false);session.notification_open.set(false);model.navigate(Route::App(AppId::Camera));}
+                if !crate::hardware_input::can_use_quick_action(&model,&session,opens_page){return;}
+                if key=="camera"{session.notification_open.set(false);crate::hardware_input::camera(&model,&session,false);}
                 else if let Some(control)=control.filter(|_|native){
                     if matches!(control,DeviceControl::Brightness|DeviceControl::RingerVolume|DeviceControl::MediaVolume|DeviceControl::AlarmVolume|DeviceControl::ScreenTimeout){session.notification_open.set(false);model.navigate(Route::Setting(format!("device/{}",control.key())));}
                     else {model.activate_device_control(control);}
-                }else if key=="brightness"{session.locked.set(false);session.notification_open.set(false);model.navigate(Route::Setting("brightness".into()));}
+                }else if key=="brightness"{session.notification_open.set(false);crate::hardware_input::navigate(&model,&session,Route::Setting("brightness".into()));}
                 else{model.toggle_setting(&key);}
             },
-            on_context_requested:move|event|{if let Some(control)=control.filter(|_|native){page_ui.notification_open.set(false);page_vm.navigate(Route::Setting(format!("device/{}",control.key())));}event.set_handled(true);},
+            on_context_requested:move|event|{if crate::hardware_input::can_navigate(&page_vm,&page_ui){if let Some(control)=control.filter(|_|native){page_ui.notification_open.set(false);crate::hardware_input::navigate(&page_vm,&page_ui,Route::Setting(format!("device/{}",control.key())));}}event.set_handled(true);},
             StackPanel{spacing:5.0,
                 Border{height:50.0,background:if enabled{settings.accent.as_str()}else{"#383838"},{icon(kind,25.0,"White")}}
                 TextBlock{text:label,font_size:12.0,foreground:"White",horizontal_alignment:H::Center,text_wrapping:ferroui_base::media::TextWrapping::Wrap}

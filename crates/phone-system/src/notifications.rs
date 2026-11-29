@@ -77,7 +77,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             let id = item.id;
             rows=rows.child(rsx! {Button{class:"phone-flat",horizontal_content_alignment:H::Stretch,
                 automation_properties_name:format!("{}: {}",item.title,item.body),
-                on_click:move |_|{open_ui.locked.set(false);open_ui.notification_open.set(false);open_ui.notification_peek.set(false);open.dismiss_notification(id);open.navigate(route.clone());},
+                on_click:move |_|{if crate::hardware_input::can_navigate(&open,&open_ui){open_ui.notification_open.set(false);open_ui.notification_peek.set(false);open.dismiss_notification(id);crate::hardware_input::navigate(&open,&open_ui,route.clone());}},
                 StackPanel{spacing:4.0,
                     TextBlock{text:item.title.clone(),font_size:22.0,foreground:"White",text_wrapping:TextWrapping::Wrap}
                     TextBlock{text:item.body.clone(),font_size:17.0,foreground:if settings.high_contrast{"White"}else{"#C4C4C4"},text_wrapping:TextWrapping::Wrap}
@@ -110,7 +110,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         Border{Grid.row:1,{quick}},
         if !peek {Grid{Grid.row:2,column_definitions:"*,*",margin:(18.0,0.0,18.0,14.0),
             Button{class:"phone-flat",is_enabled:visible&&settings.notifications,automation_properties_name:"Clear all notifications",on_click:move |_|crate::device_notifications::clear(&clear),TextBlock{text:"clear all",font_size:17.0,foreground:"White"}},
-            Button{Grid.column:1,class:"phone-flat",horizontal_alignment:H::Right,automation_properties_name:"All settings",on_click:move |_|{all_ui.locked.set(false);all_ui.notification_peek.set(false);all_ui.notification_open.set(false);all.navigate(Route::App(AppId::Settings));},TextBlock{text:"all settings",font_size:17.0,foreground:"White"}}
+            Button{Grid.column:1,class:"phone-flat",horizontal_alignment:H::Right,automation_properties_name:"All settings",on_click:move |_|{if crate::hardware_input::can_navigate(&all,&all_ui){all_ui.notification_peek.set(false);all_ui.notification_open.set(false);crate::hardware_input::navigate(&all,&all_ui,Route::App(AppId::Settings));}},TextBlock{text:"all settings",font_size:17.0,foreground:"White"}}
         }}
         if !peek {Border{Grid.row:3,{common::scroll(list.into())}}}
         Button{Grid.row:4,class:"phone-flat",horizontal_content_alignment:H::Center,vertical_content_alignment:V::Center,automation_properties_name:"Close action center",on_click:move |_|{close.notification_peek.set(false);close.notification_open.set(false);if close_vm.route()==Route::Notifications{close_vm.back();}},

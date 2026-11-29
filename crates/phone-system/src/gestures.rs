@@ -12,7 +12,6 @@ use ferroui_base::input::{HoldingState, InputElement, Key, KeyModifiers};
 use ferroui_base::interactivity::RoutingStrategies;
 use ferroui_controls::{Control, Grid, TextBox};
 use ferroui_view::on_cleanup;
-use phone_domain::Route;
 use phone_state::PhoneViewModel;
 use std::{
     cell::RefCell,
@@ -153,11 +152,11 @@ pub(crate) fn attach(root: &Ref<Grid>, vm: Rc<PhoneViewModel>, ui: Rc<Session>) 
                 }
                 Key::F if ctrl => {
                     keys.cancel();
-                    keyboard_vm.navigate(Route::Search);
+                    crate::search(&keyboard_vm);
                 }
                 Key::L if ctrl => {
                     keys.cancel();
-                    keyboard_ui.locked.update(|locked| *locked = !*locked);
+                    crate::lock();
                 }
                 _ => return,
             }

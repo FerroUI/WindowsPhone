@@ -125,6 +125,8 @@ export async function verifySystemRefinements(ctx) {
       await capture("system-lock-screen-settings");
       await home();
       await clickLabel("Power and lock");
+      await control(element=>element.name==="PhoneScreenOff","screen off after Power");
+      await clickLabel("Power and lock");
       await control(element=>button(element)&&element.automationName==="Unlock","native lock screen");
       await capture("system-personalized-lock-screen");
       await clickLabel("Unlock");

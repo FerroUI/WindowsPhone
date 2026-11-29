@@ -11,6 +11,7 @@ use phone_sdk::common;
 mod dialogs;
 mod gestures;
 mod hardware;
+mod hardware_input;
 use phone_sdk::images;
 #[cfg(test)]
 mod lifecycle_tests;
@@ -83,6 +84,13 @@ pub fn set_preview_capture_enabled(enabled: bool) {
 }
 
 pub fn back(vm: &Rc<PhoneViewModel>) {
+    if SESSION.with(|slot| {
+        slot.borrow().upgrade().is_some_and(|ui| {
+            ui.screen_off.get_untracked() || hardware_input::close_restricted(vm, &ui)
+        })
+    }) {
+        return;
+    }
     if phone_controls::dismiss_phone_picker() {
         return;
     }
@@ -150,13 +158,11 @@ pub fn set_weather(place: String, temperature: f64, condition: String) {
     });
 }
 pub fn lock() {
-    phone_controls::close_phone_pickers();
     SESSION.with(|slot| {
         if let Some(ui) = slot.borrow().upgrade() {
-            ui.locked.set(true);
             MODEL.with(|model| {
                 if let Some(vm) = model.borrow().upgrade() {
-                    vm.request(phone_state::HostRequest::StopCamera);
+                    hardware_input::lock(&vm, &ui);
                 }
             });
         }
@@ -182,11 +188,26 @@ pub fn home(vm: &Rc<PhoneViewModel>) {
     }
     SESSION.with(|slot| {
         if let Some(ui) = slot.borrow().upgrade() {
+            if !hardware_input::can_navigate(vm, &ui) {
+                return;
+            }
             ui.clear_overlays();
-            ui.locked.set(false);
+            if hardware_input::can_navigate(vm, &ui) {
+                vm.home();
+            }
         }
     });
-    vm.home();
+}
+
+pub fn search(vm: &Rc<PhoneViewModel>) {
+    SESSION.with(|slot| {
+        if let Some(ui) = slot.borrow().upgrade() {
+            if hardware_input::can_navigate(vm, &ui) {
+                ui.clear_overlays();
+                hardware_input::navigate(vm, &ui, phone_domain::Route::Search);
+            }
+        }
+    });
 }
 pub fn has_overlay() -> bool {
     if phone_controls::has_open_phone_picker() {
@@ -255,7 +276,7 @@ pub fn fire_alarm(vm: &Rc<PhoneViewModel>, id: phone_domain::Id) {
 
 /// Shared hardware-key contract for a desktop frame and browser-delivered keys.
 pub fn hardware_key(vm: &Rc<PhoneViewModel>, key: &str) {
-    use phone_domain::{AppId, Route};
+    use phone_domain::AppId;
     SESSION.with(|slot| {
         let Some(ui) = slot.borrow().upgrade() else {
             return;
@@ -280,30 +301,8 @@ pub fn hardware_key(vm: &Rc<PhoneViewModel>, key: &str) {
             "volumeMute" => {
                 hardware::mute(vm, &ui.state::<crate::hardware::HardwareState>(), media);
             }
-            "power" => {
-                let locked = ui.locked.get_untracked() || vm.route() == Route::Lock;
-                // Lock hides app overlays without discarding an unsaved form.
-                ui.state::<crate::hardware::HardwareState>().close();
-                ui.notification_open.set(false);
-                ui.notification_peek.set(false);
-                ui.locked.set(!locked);
-                if locked && vm.route() == Route::Lock {
-                    vm.back();
-                }
-            }
-            "camera" => {
-                if ui
-                    .state::<phone_alarm_service::AlarmState>()
-                    .active
-                    .get_untracked()
-                    .is_some()
-                {
-                    return;
-                }
-                ui.clear_overlays();
-                ui.locked.set(false);
-                vm.navigate(Route::App(AppId::Camera));
-            }
+            "power" => hardware_input::power(vm, &ui),
+            "camera" => hardware_input::camera(vm, &ui, false),
             _ => {}
         }
     });
@@ -323,7 +322,12 @@ pub fn host_closing(vm: &Rc<PhoneViewModel>) {
         return;
     }
     if let Some(ui) = SESSION.with(|slot| slot.borrow().upgrade()) {
+        ui.host_visible.set(false);
+        ui.clear_activation();
         phone_controls::close_phone_pickers();
+        phone_controls::cancel_application_bar_gestures();
+        hardware_input::cancel_pending_input(&ui);
+        hardware_input::close_restricted(vm, &ui);
         ui.state::<page_motion::NavigationMotion>().cancel();
         ui.state::<phone_alarm_service::AlarmState>()
             .host_closing(vm);
@@ -341,10 +345,15 @@ pub fn host_visibility(visible: bool) {
     let ui = SESSION.with(|slot| slot.borrow().upgrade());
     let vm = MODEL.with(|slot| slot.borrow().upgrade());
     if let (Some(ui), Some(vm)) = (ui, vm) {
+        ui.host_visible.set(visible);
         ui.state::<phone_alarm_service::AlarmState>()
             .host_visibility(&vm, visible);
         if !visible {
+            ui.clear_activation();
             phone_controls::close_phone_pickers();
+            phone_controls::cancel_application_bar_gestures();
+            hardware_input::cancel_pending_input(&ui);
+            hardware_input::close_restricted(&vm, &ui);
             ui.state::<page_motion::NavigationMotion>().cancel();
             phone_sdk::media::flush(&vm, &ui);
         }
@@ -362,11 +371,18 @@ pub fn host_visibility(visible: bool) {
         }
     }
 }
-pub use phone_sdk::{set_host_surface_factory, HostSurface};
+pub use phone_sdk::{HostSurface, set_host_surface_factory};
 
 /// Resolve secondary app tiles through the registry, including builtin apps
 /// with typed launch payloads. The state layer still owns structural targets.
 pub fn open_tile(vm: &Rc<PhoneViewModel>, id: phone_domain::Id) {
+    if SESSION.with(|slot| {
+        slot.borrow()
+            .upgrade()
+            .is_none_or(|ui| !hardware_input::can_navigate(vm, &ui))
+    }) {
+        return;
+    }
     let link = {
         let data = vm.data();
         data.tile(id).and_then(|tile| match tile.target {
@@ -387,6 +403,19 @@ pub fn open_tile(vm: &Rc<PhoneViewModel>, id: phone_domain::Id) {
     }
 }
 
+/// Resolve a builtin through the mounted registry and the same admission path
+/// used by registered extension and secondary-tile launches.
+pub fn launch_builtin(vm: &Rc<PhoneViewModel>, app: phone_domain::AppId) -> bool {
+    let id = SESSION.with(|slot| {
+        slot.borrow().upgrade().and_then(|ui| {
+            ui.registry()
+                .for_route(&phone_domain::Route::App(app))
+                .map(|entry| entry.manifest.id)
+        })
+    });
+    id.is_some_and(|id| launch_app(vm, id, ""))
+}
+
 /// Launch a registered app by stable SDK identity, preserving normal Back behavior.
 /// Typed activation may synchronously redirect within that app. Acceptance remains
 /// scoped to the mounted shell and document that received the launch.
@@ -398,6 +427,9 @@ pub fn launch_app(vm: &Rc<PhoneViewModel>, id: &str, path: &str) -> bool {
         let Some(ui) = slot.borrow().upgrade() else {
             return false;
         };
+        if !hardware_input::can_navigate(vm, &ui) {
+            return false;
+        }
         let epoch = vm.document_epoch();
         let registry = ui.registry();
         let Some(app) = registry.by_id(id) else {
@@ -405,6 +437,7 @@ pub fn launch_app(vm: &Rc<PhoneViewModel>, id: &str, path: &str) -> bool {
         };
         let current = || {
             vm.document_epoch() == epoch
+                && hardware_input::can_navigate(vm, &ui)
                 && host_ready(vm)
                 && slot
                     .borrow()
@@ -451,7 +484,7 @@ pub fn launch_app(vm: &Rc<PhoneViewModel>, id: &str, path: &str) -> bool {
 }
 
 pub use phone_sdk::tasks::{complete_http, is_http_task_pending};
-pub use phone_sdk::{complete_file, is_file_task_pending, PickedFile};
+pub use phone_sdk::{PickedFile, complete_file, is_file_task_pending};
 
 /// A single transport queue is shared by app buttons, browser sessions and native keys.
 pub fn media_command(action: &str) -> bool {

@@ -101,6 +101,7 @@ fn install_palette(styles: &Styles, p: &Palette) {
     crate::inputs::install(styles, p);
     crate::sliders::install(styles, p);
     crate::progress::install(styles, p);
+    crate::scroll_indicator::install(styles, p);
     crate::pickers::install(styles, p);
     crate::switches::install(styles, p);
     crate::choices::install(styles, p);

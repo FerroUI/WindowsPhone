@@ -255,6 +255,8 @@ impl Controller {
                     .is_some_and(|name| name.starts_with("Hardware") && !back)
         });
         let native = editing
+            || ui.restricted_camera.get_untracked()
+            || ui.screen_off.get_untracked()
             || crate::app_list::has_native_overlay(&ui)
             || ui
                 .state::<phone_alarm_service::AlarmState>()
@@ -625,10 +627,7 @@ impl Controller {
             Mode::Unlock
                 if contact.motion.swipe(Axis::Vertical) && contact.motion.delta().1 < 0.0 =>
             {
-                ui.locked.set(false);
-                if vm.route() == Route::Lock {
-                    vm.back();
-                }
+                crate::hardware_input::unlock(&vm, &ui);
             }
             Mode::DismissNotification if contact.motion.swipe(Axis::Horizontal) => {
                 if crate::notifications::contents_visible(&vm, &ui) {
