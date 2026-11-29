@@ -4,6 +4,8 @@ use phone_sdk::{AppLifecycle, AppRegistration, AppRegistry};
 use phone_state::HostServices;
 use std::cell::RefCell;
 
+mod native;
+
 struct Fixture {
     vm: Rc<PhoneViewModel>,
     ui: Rc<Session>,

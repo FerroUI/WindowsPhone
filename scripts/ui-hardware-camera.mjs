@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 
 // WP7 guide pp.112–117 supplies Power/Camera button timing. Restricted gallery
 // admission is the separately sourced WP8.1 policy. A synthetic browser video
@@ -6,7 +8,7 @@ import assert from "node:assert/strict";
 // this scenario never requests access to a person's physical camera.
 export async function verifyHardwareCamera(ctx) {
   const { page, check, state, snapshot, until, capture, button, centre, control,
-    clickName, clickLabel, edit, isRoute } = ctx;
+    clickName, clickLabel, edit, isRoute, output } = ctx;
   const original = await state(), viewport = await snapshot();
   const touchPoints = await page.evaluate("navigator.maxTouchPoints");
   const fixture = structuredClone(original);
@@ -36,10 +38,49 @@ export async function verifyHardwareCamera(ctx) {
   const off = () => control(element => element.name === "PhoneScreenOff", "simulated black screen-off cover");
   const requests = () => page.evaluate("globalThis.__hardwareCameraFixture.requests");
   const preview = () => until(() => page.evaluate(`(() => {
-    const video = document.querySelector('#camera-surface video');
-    return !!video && video.videoWidth > 0 && !video.paused
+    const surface = document.getElementById('camera-surface'), video = surface?.querySelector('video');
+    return !!video && !surface.hidden && video.videoWidth > 0 && !video.paused
       && video.srcObject.getTracks().every(track => track.readyState === 'live');
   })()`), "real video preview from the synthetic local camera track");
+  const diagnose = async (name, extra = {}) => {
+    const evidence = await page.evaluate(`(() => {
+      const fixture = globalThis.__hardwareCameraFixture;
+      const surface = document.getElementById('camera-surface'), video = surface?.querySelector('video');
+      const box = surface?.getBoundingClientRect(), notice = document.getElementById('host-notice');
+      const view = JSON.parse(phoneApp.inspectView());
+      const native = view?.elements.filter(element =>
+        ['CameraViewport', 'CameraPage', 'RestrictedCamera', 'PhonePage', 'PhoneScreenOff'].includes(element.name));
+      return {
+        time: performance.now(), route: JSON.parse(phoneApp.currentRoute()),
+        requests: fixture?.requests, events: fixture?.events,
+        streams: fixture?.streams.map(stream => stream.getTracks().map(track => ({
+          id: track.id, readyState: track.readyState, enabled: track.enabled, muted: track.muted,
+        }))),
+        surface: surface && { hidden: surface.hidden, children: surface.childElementCount,
+          x: box.x, y: box.y, width: box.width, height: box.height },
+        video: video && { paused: video.paused, readyState: video.readyState,
+          width: video.videoWidth, height: video.videoHeight, error: video.error?.message ?? null },
+        notice: notice && { hidden: notice.hidden, text: notice.textContent }, native,
+      };
+    })()`);
+    await writeFile(path.join(output, `${name}-camera.json`), JSON.stringify({ ...evidence, ...extra }, null, 2));
+  };
+  const capturePreview = async name => {
+    await preview();
+    const image = await capture(name), view = await snapshot(), aperture = named(view, 'CameraViewport');
+    assert(aperture?.hit, "the live preview owns an admitted native viewfinder");
+    const x = Math.round((aperture.x + aperture.width / 2) * image.width / view.width);
+    const y = Math.round((aperture.y + aperture.height / 2) * image.height / view.height);
+    // The synthetic source's central patch stays blue through every frame and
+    // object-fit:contain. Check the composited screenshot, not just video DOM
+    // metadata: a hidden, covered or unpainted preview cannot satisfy this.
+    const expected = [27, 161, 226], pixels = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++)
+      pixels.push({ x: x + dx, y: y + dy, rgb: image.pixel(x + dx, y + dy) });
+    await diagnose(name, { previewPixels: { expected, tolerance: 8, pixels } });
+    for (const pixel of pixels) assert(pixel.rgb.every((channel, index) => Math.abs(channel - expected[index]) <= 8),
+      `${name}: the live synthetic frame must paint the native aperture at ${pixel.x},${pixel.y}: ${pixel.rgb}`);
+  };
   const stopped = () => until(() => page.evaluate(
     "globalThis.__hardwareCameraFixture.streams.every(stream=>stream.getTracks().every(track=>track.readyState==='ended'))"),
   "retired camera tracks are stopped");
@@ -97,10 +138,24 @@ export async function verifyHardwareCamera(ctx) {
         paint.fillStyle = '#0E3850'; paint.fillRect(152, 24, 144, 64);
       };
       draw();
-      const value = { devices, own, canvas, streams: [], requests: 0, timer: setInterval(draw, 80) };
+      const value = { devices, own, canvas, streams: [], requests: 0, events: [], timer: setInterval(draw, 80) };
       Object.defineProperty(devices, 'getUserMedia', { configurable: true, value: async constraints => {
         if (constraints.audio !== false) throw new Error('Camera unexpectedly requested microphone input.');
-        value.requests++; const stream = canvas.captureStream(15); value.streams.push(stream); return stream;
+        const request = ++value.requests;
+        value.events.push({ kind: 'request', request, time: performance.now(), constraints, stack: new Error().stack });
+        const stream = canvas.captureStream(15); value.streams.push(stream);
+        for (const track of stream.getTracks()) {
+          const stop = track.stop.bind(track);
+          track.stop = () => {
+            // Never inspect the native tree from this callback: StopCamera can
+            // be called inside WASM rendering. The stack and track state are
+            // sufficient here; diagnose() samples native state separately.
+            value.events.push({ kind: 'stop', request, time: performance.now(),
+              readyState: track.readyState, stack: new Error().stack });
+            stop();
+          };
+        }
+        return stream;
       } });
       globalThis.__hardwareCameraFixture = value;
     })()`);
@@ -148,7 +203,7 @@ export async function verifyHardwareCamera(ctx) {
       await frame(); view = await snapshot();
       assert(!named(view, "AppSwitcherScroll"), "recents cannot expose covered applications during restricted capture");
       await restricted();
-      await capture("hardware-restricted-camera-gallery-disabled");
+      await capturePreview("hardware-restricted-camera-gallery-disabled");
       await clickName("HardwareCamera");
       await until(async () => (await state()).photos.length === before.photos.length + 1, "one hardware shutter saves one local JPEG");
       await rememberPhotos();
@@ -191,7 +246,7 @@ export async function verifyHardwareCamera(ctx) {
       assert.equal(await requests(), initialRequests + 1);
       await clickName("HardwareCamera");
       await until(async () => (await state()).photos.length === before.photos.length + 1, "ordinary hardware Camera is a shutter inside Camera");
-      await rememberPhotos(); await capture("hardware-unlocked-camera-shutter");
+      await rememberPhotos(); await capturePreview("hardware-unlocked-camera-shutter");
       await clickName("HardwareBack"); await isRoute("Start"); await stopped();
     });
 
@@ -204,8 +259,10 @@ export async function verifyHardwareCamera(ctx) {
       assert.equal(await requests(), started, "replacement document cannot replay an old Camera activation");
       assert.deepEqual((await state()).documents, fixture.documents);
     });
+    await diagnose("hardware-camera-completed");
   } catch (error) {
     failure = error;
+    await diagnose("hardware-camera-failure", { failure: String(error) }).catch(() => {});
     try {
       await capture("hardware-camera-failure", {
         expectedScreenOff: !!named(await snapshot(), "PhoneScreenOff"),

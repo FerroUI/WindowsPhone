@@ -4,7 +4,7 @@ import {chooseFiles} from './file-picker.js';
 import {publicHttpsUrl} from './http-tasks.js';
 export {chooseFiles} from './file-picker.js';
 let runtime,report;
-let audio=new Audio();let mediaSource='',mediaTitle='';let video=null;let activePlayer=audio;let stream=null;let cameraGeneration=0;let photoPending=false;
+let audio=new Audio();let mediaSource='',mediaTitle='';let video=null;let activePlayer=audio;let stream=null;let cameraGeneration=0;let cameraAdmission=null;let cameraAdmitted=false;let photoPending=false;
 let playbackGeneration=0,playerGeneration=0,mediaArtist='',session;
 const urls=new Map();
 export function attachMedia(api,notice){runtime=api;report=notice;session?.dispose();session=createMediaSession({session:navigator.mediaSession,Metadata:globalThis.MediaMetadata,control:mediaControl,report:notice});}
@@ -127,17 +127,34 @@ export async function mediaControl(action){
   else if(action==='forward')player.currentTime=Math.max(0,Math.min(Number.isFinite(player.duration)?player.duration:Infinity,player.currentTime+10));
   else if(action==='rewind')player.currentTime=Math.max(0,player.currentTime-10);
 }
-export async function startCamera(surface){
+export async function startCamera(surface,prepare){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera access is unavailable in this browser.');
   stopCamera();const generation=++cameraGeneration;
-  report('Allow camera access to see the viewfinder.');
-  const captured=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600}},audio:false});
-  if(generation!==cameraGeneration){captured.getTracks().forEach(track=>track.stop());return;}
-  stream=captured;const preview=document.createElement('video');preview.autoplay=true;preview.playsInline=true;preview.muted=true;preview.srcObject=stream;surface.replaceChildren(preview);await preview.play();
+  const admission=new AbortController(),owner=runtime;cameraAdmission=admission;
+  const current=()=>generation===cameraGeneration&&owner===runtime&&!admission.signal.aborted;
+  try{
+    // Hardware activation can arrive while the native Camera page is still
+    // being constructed. Do not acquire a sensor before its viewfinder is
+    // arranged, or surface reconciliation would correctly retire that stream.
+    // The host's deferred readiness check also avoids re-entering WASM render.
+    if(prepare)await prepare(admission.signal);
+    if(!current())return;
+    cameraAdmitted=true;
+    report('Allow camera access to see the viewfinder.');
+    if(!current())return;
+    const captured=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600}},audio:false});
+    if(!current()){captured.getTracks().forEach(track=>track.stop());return;}
+    stream=captured;const preview=document.createElement('video');preview.autoplay=true;preview.playsInline=true;preview.muted=true;preview.srcObject=stream;surface.replaceChildren(preview);await preview.play();
+  }catch(error){
+    if(current()){stopCamera();throw error;}
+  }finally{
+    if(cameraAdmission===admission)cameraAdmission=null;
+  }
 }
-export function stopCamera(){cameraGeneration++;photoPending=false;stream?.getTracks().forEach(track=>track.stop());stream=null;const surface=document.getElementById('camera-surface');if(surface)surface.replaceChildren();}
-export async function capturePhoto(surface){
-  if(!stream){await startCamera(surface);return;}
+export const cameraIsAdmitted=()=>cameraAdmitted;
+export function stopCamera(){cameraGeneration++;cameraAdmitted=false;cameraAdmission?.abort();cameraAdmission=null;photoPending=false;stream?.getTracks().forEach(track=>track.stop());stream=null;const surface=document.getElementById('camera-surface');if(surface)surface.replaceChildren();}
+export async function capturePhoto(surface,prepare){
+  if(!stream){await startCamera(surface,prepare);return;}
   if(photoPending)throw new Error('A photo is still being captured or saved.');
   const preview=surface.querySelector('video');if(!preview?.videoWidth)throw new Error('Wait for the camera preview, then take a photo.');
   const generation=cameraGeneration,owner=runtime,source=stream;

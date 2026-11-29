@@ -4,7 +4,8 @@ import {mapTile} from './map-tiles.js';
 import {checkForUpdates} from './updates.js';
 import {load,save,preserveRecovery,getAsset}from'./phone-storage.js';
 import {webUrl,dialUrl,smsUrl,mailUrl}from'./urls.js';
-import {attachMedia,disposeMedia,importPhotos,importMedia,playMedia,mediaControl,startCamera,capturePhoto,stopCamera,removeMedia,updateVolume}from'./media.js';
+import {attachMedia,disposeMedia,importPhotos,importMedia,playMedia,mediaControl,startCamera,capturePhoto,stopCamera,cameraIsAdmitted,removeMedia,updateVolume}from'./media.js';
+import {waitForCameraSurface} from './camera-surface.js';
 import {exportBackup,importBackup}from'./backup.js';
 import {importDocuments,exportDocument}from'./documents.js';
 import {shareDocuments}from'./document-share.js';
@@ -16,6 +17,10 @@ import {importContacts,exportContacts,shareContacts,importCalendar,exportCalenda
 export {load,save,preserveRecovery,stopCamera};
 let runtime;let noticeTimer=0;let surfaceFrame=0;let imageGeneration=0;let hostGeneration=0;
 const surfaces={};
+const prepareCamera=async signal=>{
+  await waitForCameraSurface({signal,readView:()=>runtime?JSON.parse(runtime.inspectView()):null});
+  refreshSurfaces();
+};
 export const now=()=>Date.now()/1000;
 export const utcOffset=()=>-new Date().getTimezoneOffset()*60;
 export function cancelImageRequests(){imageGeneration++;}
@@ -49,7 +54,10 @@ export function refreshSurfaces(){
     const host=document.getElementById('out').getBoundingClientRect();
     for(const [kind,name]of[['browser','BrowserViewport'],['camera','CameraViewport'],['media','MediaViewport']]){
       const target=view.elements.find(e=>e.name===name&&e.hit);const surface=surfaces[kind];
-      if(!target){surface.hidden=true;if(kind==='camera'&&surface.childElementCount)stopCamera();continue;}
+      // Layout admission may still be waiting for the first native frame.
+      // Once admitted, loss of coverage retires even an unresolved permission
+      // request, before a video element or stream has been attached.
+      if(!target){surface.hidden=true;if(kind==='camera'&&(cameraIsAdmitted()||surface.childElementCount))stopCamera();continue;}
       surface.hidden=surface.childElementCount===0;
       Object.assign(surface.style,{left:`${host.left+target.x}px`,top:`${host.top+target.y}px`,width:`${target.width}px`,height:`${target.height}px`});
     }
@@ -79,8 +87,8 @@ async function handle(op){
     case'playMedia':await playMedia(op.source,surfaces.media);break;
     case'mediaControl':await mediaControl(op.action);break;
     case'deleteMedia':await removeMedia(op.source);break;
-    case'startCamera':await startCamera(surfaces.camera);break;
-    case'capturePhoto':await capturePhoto(surfaces.camera);break;
+    case'startCamera':await startCamera(surfaces.camera,prepareCamera);break;
+    case'capturePhoto':await capturePhoto(surfaces.camera,prepareCamera);break;
     case'stopCamera':stopCamera();break;
     case'exportBackup':await exportBackup(runtime);break;
     case'importBackup':await importBackup(runtime);break;

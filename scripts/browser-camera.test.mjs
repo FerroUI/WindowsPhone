@@ -4,10 +4,14 @@ import test from "node:test";
 // Exercise the real browser adapter across each asynchronous capture boundary.
 // Synthetic tracks/canvas/IndexedDB isolate lifetime behavior from a webcam or
 // user permission, while the production module owns every generation check.
-test("retired camera work cannot publish or retain a photo across capture, save, hide or close", async () => {
+test("camera readiness, capture and save retain generation ownership across hide, failure and close", async () => {
+  let playError;
   class Player extends EventTarget {
     src = ""; paused = true; videoWidth = 640; videoHeight = 480;
-    async play() { this.paused = false; }
+    async play() {
+      if (playError) { const error = playError; playError = undefined; throw error; }
+      this.paused = false;
+    }
     pause() { this.paused = true; }
     removeAttribute(name) { if (name === "src") this.src = ""; }
     load() {}
@@ -17,12 +21,12 @@ test("retired camera work cannot publish or retain a photo across capture, save,
   const assign = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   const turn = () => new Promise(resolve => setImmediate(resolve));
   const deferred = () => {
-    let resolve;
-    const promise = new Promise(done => { resolve = done; });
-    return { promise, resolve };
+    let resolve, reject;
+    const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+    return { promise, resolve, reject };
   };
   const tracks = [], blobs = [], writes = [], assets = new Map(), imports = [], notices = [];
-  let permission, holdWrite = false;
+  let permission, permissionRequests = 0, holdWrite = false, retireOnNotice = false;
   const surface = {
     children: [],
     replaceChildren(...children) { this.children = children; },
@@ -45,6 +49,7 @@ test("retired camera work cannot publish or retain a photo across capture, save,
   };
   assign("Audio", Player);
   assign("navigator", { mediaDevices: { async getUserMedia() {
+    permissionRequests++;
     if (permission) { const pending = permission; permission = undefined; return pending.promise; }
     const track = { stopped: 0, stop() { this.stopped++; } }; tracks.push(track);
     return { getTracks: () => [track] };
@@ -70,11 +75,53 @@ test("retired camera work cannot publish or retain a photo across capture, save,
       hostState: () => JSON.stringify({ settings: { volume: 15, media_muted: false } }),
       exportData: () => JSON.stringify({ tracks: [] }),
     };
-    media.attachMedia(runtime, message => notices.push(message));
+    media.attachMedia(runtime, message => {
+      notices.push(message);
+      if (retireOnNotice) media.stopCamera();
+    });
+
+    let layout = deferred(), layoutSignal;
+    let waiting = media.startCamera(surface, signal => { layoutSignal = signal; return layout.promise; });
+    assert.equal(permissionRequests, 0, "native layout readiness precedes the sensor request");
+    assert.equal(media.cameraIsAdmitted(), false, "pending layout has not claimed a native surface");
+    media.stopCamera();
+    assert(layoutSignal.aborted, "retirement cancels the outstanding native-layout admission");
+    layout.resolve(); await waiting;
+    assert.equal(permissionRequests, 0, "late layout cannot start a retired camera");
+
+    layout = deferred();
+    waiting = media.capturePhoto(surface, signal => { layoutSignal = signal; return layout.promise; });
+    assert.equal(permissionRequests, 0, "a shutter without a stream uses the same readiness boundary");
+    layout.resolve(); await waiting;
+    assert.equal(permissionRequests, 1);
+    assert.equal(media.cameraIsAdmitted(), true);
+    assert.equal(surface.children.length, 1, "an admitted mounted viewfinder acquires one preview");
+    assert.equal(imports.length, 0, "starting an unready shutter does not invent a captured photo");
+    media.stopCamera();
+
+    const beforeReadinessFailure = permissionRequests, readinessError = new Error("viewfinder unavailable");
+    await assert.rejects(media.startCamera(surface, async () => { throw readinessError; }),
+      error => error === readinessError);
+    assert.equal(permissionRequests, beforeReadinessFailure, "failed layout never acquires a sensor");
+    retireOnNotice = true; await media.startCamera(surface); retireOnNotice = false;
+    assert.equal(permissionRequests, beforeReadinessFailure,
+      "a reporting callback that retires the session cannot then request permission");
+
+    permission = deferred(); const rejectedPermission = permission;
+    waiting = media.startCamera(surface); media.stopCamera();
+    rejectedPermission.reject(new Error("permission completed after retirement"));
+    await assert.doesNotReject(waiting, "a retired permission failure must not notify a replacement page");
+
+    playError = new Error("preview playback failed");
+    await assert.rejects(media.startCamera(surface), /preview playback failed/);
+    assert.equal(surface.children.length, 0, "a live preview failure removes the failed element");
+    assert.equal(tracks.at(-1).stopped, 1, "preview playback failure releases the acquired sensor");
 
     permission = deferred(); const latePermission = permission;
     const pendingOpen = media.startCamera(surface);
+    assert.equal(media.cameraIsAdmitted(), true, "a pending sensor permission already owns its admitted surface");
     media.stopCamera();
+    assert.equal(media.cameraIsAdmitted(), false, "surface retirement also cancels a pending permission owner");
     const retiredTrack = { stopped: 0, stop() { this.stopped++; } };
     latePermission.resolve({ getTracks: () => [retiredTrack] }); await pendingOpen;
     assert.equal(retiredTrack.stopped, 1, "late permission result releases its native track");
