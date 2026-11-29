@@ -3,7 +3,7 @@
 mod controller;
 mod drag;
 mod feedback;
-mod motion;
+pub(crate) mod motion;
 
 use crate::session::Session;
 use controller::Controller;

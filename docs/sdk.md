@@ -243,7 +243,7 @@ Retain the activity element and bind `is_indeterminate` to the actual operation.
 
 `app_bar` allows four primary commands plus a separate ellipsis and moves additional commands into its text menu. SDK composition connects expansion to `Session::menu`; shared page helpers overlay the bounded menu and prevent a dismissal click from activating page content. Do not implement an independent Back/menu state in each app. Captions remain a single ellipsized line; primary commands use native pressed/disabled ink states and retain stable input bounds.
 
-`minimized_app_bar` uses the same commands and dismissal owner. Its collapsed mode displays the ellipsis in the original 30-reference-unit mini extent (`APP_BAR_MINIMIZED_HEIGHT`, 25 logical units). Expansion overlays the retained Panorama content; dismissing by Back, outside input or command invocation returns to mini size without resizing the section viewport. Landscape adaptation and exact original expansion timing remain separate work.
+`minimized_app_bar` uses the same commands and dismissal owner. Its collapsed mode displays the ellipsis in the original 30-reference-unit mini extent (`APP_BAR_MINIMIZED_HEIGHT`, 25 logical units). Expansion overlays the retained Panorama content; dismissing by Back, outside input or command invocation returns to mini size without resizing the section viewport. Landscape uses the default 60-unit side rail even when Minimized was requested. Exact original expansion timing remains unverified.
 
 Native `DatePicker`/`TimePicker` declarations using `attach_picker_focus` receive the shared full phone presenter. Their native values remain staged until confirmation, and the shell owns Back/Home/privacy dismissal. `dismiss_phone_picker()` consumes Back (including collapse of expanded picker commands); `close_phone_pickers()` tears surfaces down immediately before navigation or privacy coverage without committing. Do not call confirmation handlers or implement a second picker journal in app code. Native range, calendar, increment, locale and keyboard behavior remain authoritative; optional seconds are a supported extension to the original three-column page.
 
@@ -254,6 +254,43 @@ Shell turnstiles and press tilt use the [documented original constants](metro-de
 Held Start/Apps previews render once through an isolated model/session and disposable native owner. `TileContext::animate` is false for that rendering. Use only the supplied context for tile presentation; avoid external side effects in render callbacks. The snapshot preserves displayed badges and the observed application catalog, without copying device permissions, provider action tokens, pending host work or source navigation. `images::cached_only(&owner)` restricts that owner's descendants to cached/bundled content, including later reactive evaluations, while unrelated live owners continue normal loading. This is scoped presentation isolation, not a sandbox for arbitrary native Rust code or a clone of application-private session state.
 
 Use `command` for a standalone text command, or `command_button` when a native `El<Button>` must be named or placed explicitly. Its caption wraps and follows text scaling within a minimum 44-unit height. `Session::confirm` uses the explicit text `confirm`; `form` uses `save`; `form_with_action` supplies a specific action such as `discard` or `delete`. Dialogs use readable text commands and never guess a destructive action’s icon from its label. Only a collapsed `phone-app-bar` hides its descendant icon captions; unrelated actions have no ellipsis and retain their labels.
+
+## Application-bar background and layout
+
+`ApplicationBar` is a declarative descriptor that couples its commands to an `ApplicationBarPresentation`. Pass the descriptor to `page_with_app_bar(title, body, bar)` or `content_page_with_app_bar(body, bar)` so background paint and page reservation use the same policy. All are exported by the SDK prelude. Existing `app_bar`, `minimized_app_bar`, `page`, `content_page` and `panorama_page` retain their opaque defaults.
+
+```rust
+use phone_sdk::prelude::*;
+
+fn viewer_page(ui: &Session, body: Element, save: impl Fn() + 'static) -> Element {
+    let bar = ApplicationBar::new(
+        vec![action(Icon::Save, "save", save)],
+        ui.menu.get(),
+        Vec::new(),
+    )
+    .with_mode(ApplicationBarMode::Minimized)
+    .with_background_opacity(0.5);
+    content_page_with_app_bar(body, bar)
+}
+```
+
+| Requested background opacity | Collapsed background | Content reservation |
+| --- | --- | --- |
+| `1.0` (default) | Opaque | 60 units for Default; 25 for portrait Minimized; 60 at either landscape edge |
+| `0.5` | Translucent | None; the page continues behind the bar |
+| `0.0` | Transparent | None; the page continues behind the bar |
+| Other finite values | Clamped to `0.0..=1.0` | The same `< 1.0` versus `1.0` rule |
+| Nonfinite values | Opaque fallback | The normal collapsed extent |
+
+This follows [Microsoft's ApplicationBar.Opacity layout contract](https://learn.microsoft.com/en-us/previous-versions/windows/apps/ff403086(v=vs.105)), supported by the original Silverlight API on Windows Phone 8.1. Opacity applies to the background brush, not to the visual subtree: glyphs, circles, captions, disabled/pressed states and native input remain independent. A transparent rail still owns its hit area; tapping through it cannot accidentally activate a list row beneath it.
+
+Menu expansion paints an opaque caption/menu surface but keeps the content extent determined by the collapsed policy. Closing restores the requested background. At a fixed opacity, mode and placement, expansion and dismissal retain the page viewport and scroll offset. Commands keep their native controls when placement changes. The opaque expanded surface is an explicit legibility policy; the recovered primary API documentation does not specify every expanded brush. High contrast also forces opaque paint and reservation, restoring the requested policy when disabled. Nonfinite fallback and high-contrast behavior are application adaptations, not claimed original SDK validation rules.
+
+`ApplicationBarPresentation::content_extent(placement)` is available to custom hosts, and `ApplicationBar::into_element()` renders a standalone bar. Converting the descriptor to an `Element` before giving it to an old page helper discards the policy; use the typed page helpers when opacity or mode controls page reservation. Changing the requested opacity or mode may intentionally change the available viewport; opening the menu never does.
+
+The **Photos viewer** uses this contract with a fixed half-transparent background so the image aperture extends behind its commands. Its library remains opaque. This is a deliberate viewer presentation choice using the documented opacity contract; the exact background opacity of the original Photos application has not been established by the recovered references.
+
+The optional **SDK counter** demonstrates all three background choices, Default/Minimized switching, retained counter state and a real increment command. Include its registration in a custom composition as described above. Colored page content makes overlay behavior visible; its ellipsis menu changes presentation without writing the counter's persistent namespace. Replacing the document resets this transient presentation to the opaque Default mode.
 
 ## Lifecycle and input hooks
 
@@ -349,7 +386,7 @@ Registered, listed apps appear in All apps and in Store without modifying an `Ap
 
 Store uses the included app registry; it is not a network package marketplace. Enabling an extension makes already linked code available. Disabling an extension removes its Start launch links and recent/back entries while preserving saved app data. Resetting that namespace is a separate, confirmed action. The shell delivers `Closing` when an app is closed from recents or disabled, and `Reset` after an explicit app-data reset. Closing does not implicitly invoke reset hooks or discard unsaved app drafts; an app can handle `Closing` if it needs to release resources or persist/clear its own transient state. Pending SDK file and HTTPS tasks are cancelled on close, reset and session replacement.
 
-The recent-app journal interleaves built-ins and extensions, resumes an extension's last valid path and drops that path on close. Built-in cards use captured previews where available. Extension cards currently use their registered icon/title/accent; they do not claim to contain a captured application screenshot.
+The recent-app journal interleaves built-ins and extensions, resumes an extension's last valid path and drops that path on close. Both use bounded native page previews where available, with registered icon/title/accent fallbacks. A separate noncloseable Start card has its own bounded preview. Native browser video/camera/iframe surfaces lie outside the captured tree. Closing a background card preserves the active app route, pane and selection; closing the foreground app returns to Start while the switcher stays open. The close button and downward card gesture share the same lifecycle path.
 
 An app can pin its root or a document-specific path:
 
@@ -523,6 +560,18 @@ Shared image helpers admit and cache application media for app lists, Photos, lo
 | `phone_ui::media_command(action)` | Routes browser/native transports through the same SDK control path. |
 
 The SDK equivalents of the host state/progress bridges are `media::publish_state` and `media::publish_progress`. A host must publish a source before its progress, report its final position before `ended`, and keep its own asynchronous player-generation checks. Unrelated host callbacks must not be relabeled as the current source. The SDK keeps the host's last observation separately from queue UI resets, preserving the old source's checkpoint while a requested successor loads.
+
+### Now-playing presentation and return links
+
+`media::now_playing(&Rc<PhoneViewModel>, &Rc<Session>) -> Option<NowPlaying>` resolves a real, current library observation into title, artist, playing state and queue capabilities. It returns `None` for a removed source, an obsolete document or a source without an observation. A `NowPlaying` value retains a private source/epoch identity; it is not serialized into the phone document. The shell uses it for volume-panel metadata and native transport buttons.
+
+`NowPlaying::transport(vm, session, action)` accepts `toggle`, `next` or `previous` and revalidates the displayed source, epoch and current observation. Toggle requests the opposite of the host's current observed state. Next/Previous use the shared queue and recheck current availability. These operations issue requests; `media_playing` changes only when the host reports the result. When the transient queue is absent but a host-resumed library source remains valid, capability calculation follows the same same-kind library order used by the existing transport fallback.
+
+An app can register `.with_playback_link(fn(AppContext, &MediaTrack) -> Option<String>)` to return an app-relative route for a track it owns. The provider must declare `Media` or `All`; it runs only while the app is installed/enabled. Return a path accepted by the app's existing launch validator. Providers should be read-only and must not start playback or navigate while resolving metadata. Podcasts returns its validated `now-playing` path only for a saved matching episode. Music and Video supply the generic `now-playing` fallback, selecting their player pane without replacing the active queue or library location.
+
+`NowPlaying::can_open_player()` describes the resolved card. `NowPlaying::open_player(vm, session)` resolves its target again, rejects changed/ambiguous claims, and navigates only while the displayed source and document still match. Multiple eligible providers cannot win by registration order. No document borrow is held across provider callbacks, and observations and availability are checked again afterward. Providers are trusted linked application code, as with other SDK capabilities.
+
+`AppContext::try_navigate(path) -> Result<bool, String>` exposes navigation admission: invalid/unavailable routes return an error; a synchronous document replacement, redirect to another app or removal of the target returns `Ok(false)`; an admitted same-document route still owned by the target app returns `Ok(true)`. Owned child-route redirects remain valid. The existing `navigate(path)` convenience method remains source-compatible and reports errors through status. Use the fallible method when a system overlay should close only after successful navigation. The shell also blocks metadata navigation while locked; transport controls remain available.
 
 ### Playback subscriptions
 

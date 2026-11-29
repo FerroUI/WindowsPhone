@@ -1,4 +1,4 @@
-use crate::{session::Session, AppStorage, Capability};
+use crate::{AppStorage, Capability, session::Session};
 use ferroui_view::prelude::batch;
 use phone_state::{HostRequest, PhoneViewModel};
 use std::rc::Rc;
@@ -15,7 +15,19 @@ impl AppContext {
     }
     pub fn navigate(&self, path: &str) {
         let epoch = self.vm.document_epoch();
-        let result = (|| {
+        if let Err(error) = self.try_navigate(path) {
+            if self.vm.document_epoch() == epoch {
+                self.vm.set_status(error);
+            }
+        }
+    }
+    /// Admit a route and its activation data together. `false` means a callback
+    /// replaced the document, redirected to another app, or removed this app;
+    /// no caller should act on the retired navigation.
+    /// The existing `navigate` helper reports errors through the phone status.
+    pub fn try_navigate(&self, path: &str) -> Result<bool, String> {
+        let epoch = self.vm.document_epoch();
+        (|| {
             phone_domain::validate_app_path(path)?;
             let registry = self.session.registry();
             let app = registry
@@ -24,7 +36,7 @@ impl AppContext {
             require_available(&app.manifest, &self.vm)?;
             let payload = app.launch_payload(path)?;
             if self.vm.document_epoch() != epoch {
-                return Ok(());
+                return Ok(false);
             }
             require_available(&app.manifest, &self.vm)?;
             // An active app can consume a queue write synchronously. Commit its
@@ -35,14 +47,14 @@ impl AppContext {
                     self.session.queue_activation(self.id, payload)?;
                 }
                 self.vm.navigate(app.manifest.route(path));
-                Ok(())
-            })
-        })();
-        if self.vm.document_epoch() == epoch {
-            if let Err(error) = result {
-                self.vm.set_status(error);
-            }
-        }
+                Ok::<_, String>(())
+            })?;
+            Ok(self.vm.document_epoch() == epoch
+                && require_available(&app.manifest, &self.vm).is_ok()
+                && registry
+                    .for_route(&self.vm.route())
+                    .is_some_and(|current| current.manifest.id == self.id))
+        })()
     }
     pub fn pin(&self, path: &str, title: &str) -> Result<(), String> {
         phone_domain::validate_app_link(self.id, path, title)?;

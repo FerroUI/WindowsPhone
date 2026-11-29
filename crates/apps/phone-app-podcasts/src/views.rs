@@ -16,6 +16,17 @@ pub fn view(cx: AppContext) -> Element {
             );
         }
     };
+    if matches!(cx.vm.route(), Route::Extension { path, .. } if path == "now-playing") {
+        let source = cx.session.media_source.get();
+        if let Some((show, episode)) = saved.shows.iter().find_map(|show| {
+            show.episodes
+                .iter()
+                .find(|episode| episode.source == source)
+                .map(|episode| (show, episode))
+        }) {
+            return details(cx, show, episode);
+        }
+    }
     let state = cx.session.state::<State>();
     let show_id = match cx.vm.route() {
         Route::Extension { path, .. } => path

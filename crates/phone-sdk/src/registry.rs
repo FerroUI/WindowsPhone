@@ -150,6 +150,9 @@ impl AppRegistry {
             })
         })
     }
+    pub(crate) fn entries(&self) -> &[AppRegistration] {
+        &self.entries
+    }
     pub fn by_id(&self, id: &str) -> Option<&AppRegistration> {
         self.ids.get(id).map(|index| &self.entries[*index])
     }

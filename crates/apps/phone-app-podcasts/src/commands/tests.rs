@@ -234,3 +234,53 @@ fn feed_completion_opens_the_saved_show_when_the_origin_is_still_current() {
     );
     assert_eq!(load(&cx).unwrap().shows.len(), 3);
 }
+
+#[test]
+fn now_playing_link_follows_the_observed_episode_and_requires_current_subscription_data() {
+    let (cx, _, calls) = fixture(0);
+    let first = media::now_playing(&cx.vm, &cx.session).unwrap();
+    calls.borrow_mut().clear();
+    media::publish_state(
+        &cx.vm,
+        &cx.session,
+        "second episode".into(),
+        SECOND.into(),
+        true,
+    );
+    assert!(
+        !first.open_player(&cx.vm, &cx.session),
+        "an old episode card cannot open the new episode"
+    );
+    let second = media::now_playing(&cx.vm, &cx.session).unwrap();
+    assert_eq!(second.title, "second episode");
+    assert!(second.open_player(&cx.vm, &cx.session));
+    assert_eq!(
+        cx.vm.route(),
+        Route::Extension {
+            app: crate::APP_ID.into(),
+            path: "now-playing".into(),
+        }
+    );
+    assert_eq!(cx.session.media_source.get_untracked(), SECOND);
+    assert!(
+        calls.borrow().is_empty(),
+        "opening the episode never restarts its stream"
+    );
+
+    change(&cx, |saved| {
+        for show in &mut saved.shows {
+            show.episodes.retain(|episode| episode.source != SECOND);
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert!(!second.open_player(&cx.vm, &cx.session));
+    assert!(
+        !media::now_playing(&cx.vm, &cx.session)
+            .unwrap()
+            .can_open_player(),
+        "a retained media-library source is not enough to claim a removed episode"
+    );
+    assert_eq!(cx.session.media_source.get_untracked(), SECOND);
+    assert!(cx.session.media_playing.get_untracked());
+}

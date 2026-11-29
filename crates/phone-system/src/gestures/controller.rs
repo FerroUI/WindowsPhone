@@ -683,10 +683,16 @@ fn pivot_count(route: &Route, ui: &Session) -> usize {
     ui.registry().pivot_count(route, ui)
 }
 fn can_swipe(route: &Route, ui: &Session) -> bool {
+    if *route == Route::Apps && crate::app_list::search_active(ui) {
+        return false;
+    }
     matches!(route, Route::Start | Route::Folder(_) | Route::Apps)
         || ui.registry().can_swipe(route, ui)
 }
 fn complete_swipe(vm: &Rc<PhoneViewModel>, ui: &Rc<Session>, route: &Route, delta: f64) {
+    if !can_swipe(route, ui) {
+        return;
+    }
     match route {
         Route::Start | Route::Folder(_) if delta < 0.0 => {
             ui.state::<crate::page_motion::NavigationMotion>().swiped(

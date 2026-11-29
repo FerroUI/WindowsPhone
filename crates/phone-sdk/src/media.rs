@@ -2,10 +2,12 @@
 //!
 //! The queue contains references to the current phone's media library. It is
 //! transient: restoring a phone never resumes an old document's media sources.
+mod now_playing;
 mod observations;
 mod queue;
 #[cfg(test)]
 mod tests;
+pub use now_playing::{now_playing, NowPlaying};
 pub use observations::{flush, publish_progress, publish_state, PlaybackEvent, PlaybackSnapshot};
 pub use queue::{Advance, MediaQueue, RepeatMode, MAX_QUEUE_ITEMS};
 
@@ -203,7 +205,29 @@ pub fn capabilities(vm: &PhoneViewModel, ui: &Session) -> (bool, bool) {
                 next |= index > queue.position();
             }
         }
-        (any && (next || queue.repeat == RepeatMode::All), any)
+        if any {
+            (next || queue.repeat == RepeatMode::All, true)
+        } else {
+            // Host-resumed library playback has no transient queue yet. Match
+            // control()'s library-order fallback without changing that queue.
+            let source = ui.media_source.get_untracked();
+            let Some(current) = data.tracks.iter().find(|track| track.source == source) else {
+                return (false, false);
+            };
+            let mut passed = false;
+            let next = data
+                .tracks
+                .iter()
+                .filter(|track| track.media_kind == current.media_kind)
+                .any(|track| {
+                    if passed {
+                        return true;
+                    }
+                    passed = track.source == source;
+                    false
+                });
+            (next, true)
+        }
     })
 }
 

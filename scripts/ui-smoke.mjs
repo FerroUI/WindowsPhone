@@ -14,6 +14,7 @@ import { verifyCalendarRefinements } from "./ui-calendar-refinements.mjs";
 import { verifyCalendarTasks } from "./ui-calendar-tasks.mjs";
 import { verifyAlarmRefinements } from "./ui-alarm-refinements.mjs";
 import { verifyShellParity } from "./ui-shell-parity.mjs";
+import { verifySwitcher } from "./ui-switcher.mjs";
 import { verifyPimRefinements } from "./ui-pim-refinements.mjs";
 import { verifyHostRefinements } from "./ui-host-refinements.mjs";
 import { verifySdkGames } from "./ui-sdk-games.mjs";
@@ -35,6 +36,7 @@ import { verifyPhotosPivot } from "./ui-photos-pivot.mjs";
 import { verifyDisplayOrientation } from "./ui-display-orientation.mjs";
 import { verifyMetroProgress } from "./ui-metro-progress.mjs";
 import { verifyNotificationGroups } from "./ui-notification-groups.mjs";
+import { verifyApplicationBarOpacity } from "./ui-appbar-opacity.mjs";
 import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget } from "./ui-input-geometry.mjs";
 
 // Input goes through Chromium and FerroUI's retained native control tree.
@@ -382,7 +384,7 @@ async function openApps() {
         }, null, 2));
         throw error;
       }
-      await control(element => element.name === "AppSearch", "app search field");
+      await control(element => element.name === "AppSearchOpen", "app catalog search command");
       return;
     }
     await page.wheel(...centre(await control(element => element.name === "StartScroll", "Start scroll viewer")), 0, 550);
@@ -392,6 +394,7 @@ async function openApps() {
 
 async function launchFromSearch(label, id) {
   await openApps();
+  await clickName("AppSearchOpen");
   await edit("AppSearch", label);
   await clickLabel(label);
   await isRoute({ App: id });
@@ -539,6 +542,7 @@ try {
   });
   await check("app search launches a working calculator", async () => {
     await openApps();
+    await clickName("AppSearchOpen");
     await edit("AppSearch", "Calculator");
     // TextBox edits are observable before the retained result list commits.
     await until(async () => {
@@ -668,6 +672,8 @@ try {
       element.name === "AppPreview-data" && /Image$/.test(element.type) &&
       element.width > 0 && element.height > 0), "Data Sense route snapshot");
     await capture("task-switcher-preview");
+    // Start is centered now. Page to the preceding app through native input.
+    await page.wheel(...centre(await control(element => element.name === "AppSwitcherScroll", "recents scroll viewer")), -230, 0);
     await clickLabel("Switch to Data Sense");
     await isRoute({ App: "DataSense" });
     await until(async () => !(await snapshot()).elements.some(element => element.name === "AppSwitcher"),
@@ -688,8 +694,8 @@ try {
   // These modules restore isolated fixtures in finally. Collect their independent
   // failures in one opt-in run, while keeping every assertion a publication gate.
   const refinementFailures = [];
-  for (const verify of [verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
-    verifyAlarmRefinements, verifyMetroControls, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
+  for (const verify of [verifySwitcher, verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
+    verifyAlarmRefinements, verifyMetroControls, verifyApplicationBarOpacity, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
     verifyBrowserRefinements, verifyPimRefinements, verifyHostRefinements, verifySdkGames,
     verifyOfficeExpansion, verifyMediaLibraries, verifyConnectedApps, verifyMapsExpansion, verifyPlatformRefinements,
     verifyLiveTiles, verifyStartCustomization, verifyLockscreenDraft, verifyLiveFolder]) {
@@ -714,7 +720,7 @@ try {
     const y = screen.y + Math.min(screen.height * 0.45, 380);
     await touchSwipe([screen.x + screen.width - 42, y], [screen.x + 42, y]);
     await isRoute("Apps");
-    await control(element => element.name === "AppSearch", "touch-opened app list");
+    await control(element => element.name === "AppSearchOpen", "touch-opened app catalog");
     await capture("11-app-list-mobile");
     await touchSwipe([screen.x + 42, y], [screen.x + screen.width - 42, y]);
     await isRoute("Start");

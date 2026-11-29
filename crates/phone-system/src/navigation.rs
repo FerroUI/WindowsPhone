@@ -9,6 +9,11 @@ use phone_state::PhoneViewModel;
 use std::rc::Rc;
 
 pub fn status(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
+    let color = common::fg(&vm);
+    status_with_color(vm, ui, &color)
+}
+
+pub(crate) fn status_with_color(vm: Rc<PhoneViewModel>, ui: Rc<Session>, color: &str) -> Element {
     let data = vm.data();
     let mut wifi = data.settings.wi_fi;
     let mut flight = data.settings.airplane;
@@ -34,14 +39,14 @@ pub fn status(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             Some(ControlValue::Toggle(true))
         );
     }
-    let color = common::fg(&vm);
+    let color = color.to_owned();
     rsx! {Button{name:"StatusBar",class:"phone-flat",height:26.0,horizontal_alignment:H::Stretch,horizontal_content_alignment:H::Stretch,
         automation_properties_name:"Open action center",on_click:move |_|{ui.notification_peek.set(false);ui.notification_open.set(true);},
         Grid{column_definitions:"Auto,Auto,Auto,*,Auto",column_spacing:7.0,margin:(15.0,3.0),
             {icon(if flight{Icon::Airplane}else{Icon::Signal},14.0,&color)}
             Border{Grid.column:1,if wifi{{icon(Icon::Wifi,14.0,&color)}}}
             Border{Grid.column:2,{battery(&vm,&color)}}
-            TextBlock{Grid.column:4,text:common::clock(&vm),font_size:13.0,font_weight:FontWeight::SemiBold,vertical_alignment:V::Center}
+            TextBlock{Grid.column:4,text:common::clock(&vm),font_size:13.0,font_weight:FontWeight::SemiBold,foreground:color.as_str(),vertical_alignment:V::Center}
         }
     }}
 }

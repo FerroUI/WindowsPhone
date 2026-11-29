@@ -2,7 +2,7 @@ use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_base::media::{FontWeight, TextWrapping};
 use ferroui_controls::primitives::ScrollBarVisibility;
 use ferroui_view::prelude::*;
-use phone_controls::{Icon, icon};
+use phone_controls::{icon, Icon};
 use phone_domain::AppId;
 use phone_state::PhoneViewModel;
 
@@ -32,39 +32,74 @@ pub fn scroll(content: Element) -> Element {
 /// steering edge. Expansion overlays the retained content instead of changing
 /// its measure constraint or independent list scroll positions.
 pub fn page(title: &str, body: Element, bar: Element) -> Element {
-    content_page(
-        rsx! {Grid {row_definitions:"Auto,*",clip_to_bounds:true,
-            TextBlock {text:title.to_uppercase(),font_size:phone_controls::FONT_NORMAL*phone_controls::text_scale(),
-                font_weight:FontWeight::Normal,margin:(20.0,8.0,16.0,9.0)}
-            Border {Grid.row:1,{body}}
-        }},
-        bar,
-    )
+    content_page(titled_content(title, body), bar)
+}
+
+/// A titled page whose application bar carries its own mode/background policy.
+/// Translucent or transparent bars overlay the complete content area; opaque
+/// bars reserve their collapsed extent. Expanding a menu never changes either
+/// page's measure constraint or scroll position.
+pub fn page_with_app_bar(
+    title: &str,
+    body: Element,
+    bar: phone_controls::ApplicationBar,
+) -> Element {
+    content_page_with_app_bar(titled_content(title, body), bar)
+}
+
+fn titled_content(title: &str, body: Element) -> Element {
+    rsx! {Grid {row_definitions:"Auto,*",clip_to_bounds:true,
+        TextBlock {text:title.to_uppercase(),font_size:phone_controls::FONT_NORMAL*phone_controls::text_scale(),
+            font_weight:FontWeight::Normal,margin:(20.0,8.0,16.0,9.0)}
+        Border {Grid.row:1,{body}}
+    }}
 }
 
 /// Untitled application chrome, suitable for image/document viewers that own
 /// the complete content area. Uses the same layout and dismissal contract as
 /// `page`; a viewer must not manually assume that commands are always below it.
 pub fn content_page(body: Element, bar: Element) -> Element {
-    command_page(body, bar, false)
+    command_page(
+        body,
+        bar,
+        false,
+        phone_controls::ApplicationBarPresentation::default(),
+    )
+}
+
+/// Untitled chrome with a typed application-bar presentation contract. Useful
+/// for viewers or Panorama content that deliberately paints behind its bar.
+/// Transparent paint does not make command targets click through to the page.
+pub fn content_page_with_app_bar(body: Element, bar: phone_controls::ApplicationBar) -> Element {
+    let presentation = bar.presentation();
+    command_page(body, bar.into_element(), false, presentation)
 }
 
 /// Panorama supplies its own title. Its shell route normally requests portrait;
 /// the control still honors an explicit side placement using Default rail size.
 pub fn panorama_page(body: Element, bar: Element) -> Element {
-    command_page(body, bar, true)
+    command_page(
+        body,
+        bar,
+        true,
+        phone_controls::ApplicationBarPresentation::default()
+            .with_mode(phone_controls::ApplicationBarMode::Minimized),
+    )
 }
 
-fn command_page(body: Element, bar: Element, panorama: bool) -> Element {
+fn command_page(
+    body: Element,
+    bar: Element,
+    panorama: bool,
+    presentation: phone_controls::ApplicationBarPresentation,
+) -> Element {
     use ferroui_base::layout::VerticalAlignment as V;
     use phone_controls::ApplicationBarPlacement;
     let placement = phone_controls::application_bar_placement();
     let extent = if matches!(bar, Element::Empty) {
         0.0
-    } else if panorama && placement == ApplicationBarPlacement::Bottom {
-        phone_controls::APP_BAR_MINIMIZED_HEIGHT
     } else {
-        phone_controls::APP_BAR_HEIGHT
+        presentation.content_extent(placement)
     };
     let inset = match placement {
         ApplicationBarPlacement::Bottom => (0.0, 0.0, 0.0, extent),
@@ -94,6 +129,10 @@ fn command_page(body: Element, bar: Element, panorama: bool) -> Element {
 #[cfg(test)]
 #[path = "common/layout_tests.rs"]
 mod layout_tests;
+
+#[cfg(test)]
+#[path = "common/opacity_tests.rs"]
+mod opacity_tests;
 
 pub fn row(title: &str, subtitle: &str, on_click: impl Fn() + 'static) -> Element {
     rsx! { Button { class:"phone-flat", horizontal_alignment:H::Stretch, horizontal_content_alignment:H::Stretch,

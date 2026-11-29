@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
-// Fixture-only collection workflows. These checks do not play media, contact a
-// service, open host file pickers or request device permissions.
+// Controlled collection workflows and actual playback of generated local silence.
+// No remote service, host file picker or device permission is used.
 export async function verifyMediaLibraries(ctx) {
   const {page, check, state, snapshot, until, capture, clickName, clickLabel,
     textPresent, isRoute, reload, edit} = ctx;
@@ -35,6 +35,52 @@ export async function verifyMediaLibraries(ctx) {
   const saved = async id => (await state()).app_data?.[id];
   await load(fixture);
   try {
+    await check('volume mini player uses real host playback, source-bound transport and the current-player link', async () => {
+      await page.evaluate(`(async()=>{
+        const {putAssets}=await import('./phone-storage.js');
+        const length=8000*45,bytes=new ArrayBuffer(44+length*2),view=new DataView(bytes);
+        const tag=(offset,value)=>[...value].forEach((c,i)=>view.setUint8(offset+i,c.charCodeAt(0)));
+        tag(0,'RIFF');view.setUint32(4,36+length*2,true);tag(8,'WAVE');tag(12,'fmt ');
+        view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);
+        view.setUint32(24,8000,true);view.setUint32(28,16000,true);view.setUint16(32,2,true);
+        view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,length*2,true);
+        await putAssets(['a','b'].map(name=>({key:'media:library-test-'+name,
+          name:'Local silence '+name+'.wav',mime:'audio/wav',kind:'audio',bytes})));
+      })()`);
+      await open('Music'); await clickLabel('songs'); await clickLabel('Library song A');
+      await clickName('HardwareStart'); await isRoute('Start');
+      await clickLabel('Volume up');
+      await until(async()=> (await snapshot()).elements.some(element=>
+        element.name==='VolumeTransport-toggle'&&element.automationName==='Pause playback'), 'host confirms local silence playback');
+      await textPresent('Test artist'); await textPresent('Library song A');
+      await capture('volume-mini-player-playing');
+      await clickName('VolumeTransport-toggle');
+      await until(async()=> (await snapshot()).elements.some(element=>
+        element.name==='VolumeTransport-toggle'&&element.automationName==='Resume playback'), 'host confirms pause');
+      await clickName('VolumeTransport-toggle');
+      await until(async()=> (await snapshot()).elements.some(element=>
+        element.name==='VolumeTransport-toggle'&&element.automationName==='Pause playback'), 'host confirms resume');
+      await clickName('VolumeTransport-next'); await textPresent('Library song B');
+      assert.equal((await snapshot()).elements.find(element=>element.name==='VolumeTransport-next').enabled,false,
+        'the finite queue disables next at its end');
+      await clickName('VolumeTransport-previous'); await textPresent('Library song A');
+      await clickName('VolumeNowPlaying'); await isRoute({App:'Music'});
+      await until(async()=> (await snapshot()).elements.some(element=>
+        element.automationName==='queue · 2 items'), 'return link selects the real player pane and retains its queue');
+      assert(!(await snapshot()).elements.some(element=>element.name==='PhoneVolumePanel'));
+      await capture('volume-mini-player-return-to-player');
+      await clickName('HardwareStart'); await clickLabel('Power and lock'); await clickLabel('Volume up');
+      await textPresent('Library song A');
+      assert(!(await snapshot()).elements.some(element=>element.name==='VolumeNowPlaying'),
+        'locked playback metadata cannot navigate into an app');
+      await clickName('VolumeTransport-toggle');
+      await until(async()=> (await snapshot()).elements.some(element=>
+        element.name==='VolumeTransport-toggle'&&element.automationName==='Resume playback'), 'locked playback controls remain usable');
+      await capture('volume-mini-player-locked');
+      await clickLabel('Power and lock');
+      assert.deepEqual((await state()).tracks,fixture.tracks,'transport and navigation preserve the media library');
+      await load(fixture);
+    });
     await check('Music playlists select, reorder, rename and survive a real reload without changing media files', async () => {
       await open('Music');
       await clickLabel('playlists'); await clickLabel('new playlist');
@@ -87,5 +133,7 @@ export async function verifyMediaLibraries(ctx) {
     });
   } finally {
     await load(original);
+    await page.evaluate(`(async()=>{const {deleteAsset}=await import('./phone-storage.js');
+      for(const key of ['media:library-test-a','media:library-test-b'])await deleteAsset(key);})()`);
   }
 }

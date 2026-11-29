@@ -2,9 +2,9 @@
 //! Headless drawing records bitmap dimensions, not pixel/color equivalence;
 //! completed compositor geometry and visible content are browser evidence.
 use super::*;
-use ferroui_base::Point;
-use ferroui_base::input::{Key, PhysicalKey, RawInputModifiers};
+use ferroui_base::input::{Key, MouseButton, PhysicalKey, RawInputModifiers};
 use ferroui_base::media::TranslateTransform;
+use ferroui_base::Point;
 use ferroui_controls::{AppBuilder, Application, Button, Grid, TextBlock, Window};
 use ferroui_headless::{
     FerroHeadlessPlatform, FerroHeadlessPlatformExtensions, FerroHeadlessPlatformOptions,
@@ -162,11 +162,11 @@ impl Phone {
         }
         vm.navigate(route);
         let registry = Rc::new(
-            AppRegistry::new(vec![
-                AppRegistration::builtin(AppId::Weather, |_, _| Element::Empty)
-                    .with_tile(tile)
-                    .with_lifecycle(|_, _| LIFECYCLES.with(|count| count.set(count.get() + 1))),
-            ])
+            AppRegistry::new(vec![AppRegistration::builtin(AppId::Weather, |_, _| {
+                Element::Empty
+            })
+            .with_tile(tile)
+            .with_lifecycle(|_, _| LIFECYCLES.with(|count| count.set(count.get() + 1)))])
             .unwrap(),
         );
         let root = crate::create_view(vm.clone(), registry);
@@ -278,14 +278,12 @@ fn held_then_commit(route: Route, direction: f64) {
     assert!((neighbor.translation().x - page.translation().x - direction * 320.0).abs() < 1e-8);
     assert_eq!(neighbor.opacity(), 1.0);
     assert!(!neighbor.is_enabled() && !neighbor.is_hit_test_visible());
-    assert!(
-        phone
-            .part("PhoneNeighborStage")
-            .cast::<Border>()
-            .unwrap()
-            .child()
-            .is_none()
-    );
+    assert!(phone
+        .part("PhoneNeighborStage")
+        .cast::<Border>()
+        .unwrap()
+        .child()
+        .is_none());
     if route == Route::Apps {
         RENDERED_SNAPSHOTS.with(|snapshots| {
             let snapshots = snapshots.borrow();
@@ -359,10 +357,9 @@ fn displayed_start_handoff_skips_first_tile_entrance_but_later_updates_and_ordin
         frame();
         assert_eq!(phone.vm.route(), Route::Start);
         assert!(phone.motion().start_continues_neighbor());
-        assert!(
-            LIVE_ENTRANCES.with(|values| !values.borrow().is_empty()
-                && values.borrow().iter().all(|animate| !animate))
-        );
+        assert!(LIVE_ENTRANCES
+            .with(|values| !values.borrow().is_empty()
+                && values.borrow().iter().all(|animate| !animate)));
         let first = phone.part("RegisteredTileMotion");
         assert!(
             first.render_transform().is_none(),
@@ -398,12 +395,10 @@ fn displayed_start_handoff_skips_first_tile_entrance_but_later_updates_and_ordin
             LIVE_ENTRANCES.with(|values| values.borrow().last().copied()),
             Some(true)
         );
-        assert!(
-            phone
-                .part("RegisteredTileMotion")
-                .render_transform()
-                .is_some()
-        );
+        assert!(phone
+            .part("RegisteredTileMotion")
+            .render_transform()
+            .is_some());
         let data = phone.vm.data().clone();
         phone.vm.replace_data_after_save(data, |_| Ok(())).unwrap();
         frame();
@@ -520,14 +515,12 @@ fn committed_shell_slide_preserves_tile_ink_and_blocks_native_pointer_tab_and_ro
             assert!(deferred.is_default() && !deferred.is_cancel());
             assert_eq!(tile.opacity(), 1.0);
             assert!(page.render_transform().is_none());
-            assert!(
-                phone
-                    .part("PhoneOutgoingImage")
-                    .cast::<Image>()
-                    .unwrap()
-                    .source()
-                    .is_none()
-            );
+            assert!(phone
+                .part("PhoneOutgoingImage")
+                .cast::<Image>()
+                .unwrap()
+                .source()
+                .is_none());
             phone.assert_clean();
         }
     });
@@ -599,8 +592,8 @@ fn rejected_native_pan_settles_both_edges_and_host_cancellation_releases_input()
     run(|| {
         let phone = Phone::new(Route::Apps, false);
         let page = phone.part("PhonePage");
-        let input = phone.part("AppSearch");
-        assert!(input.focus());
+        let search = phone.part("AppSearchOpen");
+        assert!(search.focus());
         let from = Point::new(70.0, 360.0);
         let to = Point::new(86.0, 360.0); // Above axis slop, below distance and flick thresholds.
         let touch = phone.window.touch_begin(from, RawInputModifiers::NONE);
@@ -621,8 +614,24 @@ fn rejected_native_pan_settles_both_edges_and_host_cancellation_releases_input()
             KeyboardNavigationMode::None
         );
         assert!(
-            !input.is_focused(),
-            "the source editor cannot receive text during return"
+            !search.is_focused(),
+            "the source command cannot retain focus during return"
+        );
+        phone.window.key_press(
+            Key::Return,
+            RawInputModifiers::NONE,
+            PhysicalKey::Enter,
+            None,
+        );
+        phone.window.key_release(
+            Key::Return,
+            RawInputModifiers::NONE,
+            PhysicalKey::Enter,
+            None,
+        );
+        assert!(
+            !crate::app_list::search_active(&phone.ui),
+            "the retiring browse command cannot open an editor"
         );
         phone.window.key_text_input("blocked");
         assert_eq!(phone.ui.query.get_untracked(), "");
@@ -635,6 +644,43 @@ fn rejected_native_pan_settles_both_edges_and_host_cancellation_releases_input()
             KeyboardNavigationMode::Continue
         );
         assert!(page.render_transform().is_none());
+
+        crate::host_visibility(true);
+        let search = phone.part("AppSearchOpen");
+        let point = search
+            .translate_point(
+                Point::new(search.bounds().width / 2.0, search.bounds().height / 2.0),
+                &*phone.window,
+            )
+            .unwrap();
+        phone
+            .window
+            .mouse_down(point, MouseButton::Left, RawInputModifiers::NONE);
+        phone
+            .window
+            .mouse_up(point, MouseButton::Left, RawInputModifiers::NONE);
+        frame();
+        let input = phone.part("AppSearch");
+        assert!(
+            input.is_focused(),
+            "the dedicated search command focuses its editor"
+        );
+        phone.window.key_text_input("Weather");
+        assert_eq!(phone.ui.query.get_untracked(), "Weather");
+        let touch = phone.window.touch_begin(from, RawInputModifiers::NONE);
+        phone
+            .window
+            .touch_move(&*touch, Point::new(206.0, from.y), RawInputModifiers::NONE);
+        phone
+            .window
+            .touch_end(&*touch, Point::new(206.0, from.y), RawInputModifiers::NONE);
+        frame();
+        assert_eq!(phone.vm.route(), Route::Apps);
+        assert!(
+            crate::app_list::search_active(&phone.ui),
+            "a horizontal pan cannot leave the dedicated search state"
+        );
+        phone.assert_clean();
     });
 }
 

@@ -17,6 +17,9 @@ pub type TickHandler = fn(&Rc<PhoneViewModel>, &Rc<Session>, i64);
 /// Providers read their own validated data without changing state or using hosts.
 pub type ReminderProvider = fn(&PhoneViewModel) -> Result<Vec<crate::AppReminder>, String>;
 pub type MediaEventHandler = fn(AppContext, &crate::media::PlaybackEvent);
+/// Return an app-relative player path for a source this application owns.
+/// This is a read-only query; navigation occurs after the shell revalidates it.
+pub type PlaybackLinkProvider = fn(AppContext, &phone_domain::MediaTrack) -> Option<String>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppLifecycle {
@@ -53,6 +56,7 @@ pub struct AppRegistration {
     pub(crate) tile: Option<fn(crate::AppTileContext) -> Element>,
     pub(crate) lifecycle: Option<fn(AppContext, AppLifecycle)>,
     pub(crate) media_event: Option<MediaEventHandler>,
+    pub(crate) playback_link: Option<PlaybackLinkProvider>,
 }
 
 impl AppRegistration {
@@ -78,6 +82,7 @@ impl AppRegistration {
             reminders: None,
             lifecycle: None,
             media_event: None,
+            playback_link: None,
             activate: None,
             launch_path: None,
             tile: None,
@@ -208,6 +213,13 @@ impl AppRegistration {
     /// scoped to this running shell and the current phone document.
     pub fn with_media_event(mut self, value: MediaEventHandler) -> Self {
         self.media_event = Some(value);
+        self
+    }
+    /// Let shared playback chrome return to this app's current-player page.
+    /// Providers require Media (or All), an enabled app and a live library source.
+    /// Ambiguous claims produce no link rather than selecting a registration by order.
+    pub fn with_playback_link(mut self, value: PlaybackLinkProvider) -> Self {
+        self.playback_link = Some(value);
         self
     }
     pub(crate) fn context(&self, vm: &Rc<PhoneViewModel>, session: &Rc<Session>) -> AppContext {
