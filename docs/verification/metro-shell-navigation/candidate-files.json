@@ -1,0 +1,117 @@
+{
+  "artifactId": 15306016527,
+  "files": {
+    "screenshots/appbar-photos-translucent-dark.png": {
+      "sha256": "0ca7b8785affa4591b5dcacdc0b44a1a365628eaf7b286806a5ff64df1cfdf15",
+      "bytes": 17401
+    },
+    "screenshots/appbar-photos-translucent-dark.json": {
+      "sha256": "ddb1b15d9df385b7c430e03a3ee439f614a89dcdeae45a1a7a85c4121cf730ba",
+      "bytes": 68272
+    },
+    "screenshots/appbar-photos-translucent-light.png": {
+      "sha256": "54a230bb6650b9798daf635f5dab8072036c6fad7429cf68c70f183e04bad786",
+      "bytes": 11235
+    },
+    "screenshots/appbar-photos-translucent-light.json": {
+      "sha256": "b7ba143f348e7ba6050424983283d9d974bea3ee342ec959269b84d151822591",
+      "bytes": 57203
+    },
+    "screenshots/appbar-photos-expanded-dark.png": {
+      "sha256": "af8a88d95c85a746d3b55bd1fd508653960f49845382149ce45b4890a1e985f4",
+      "bytes": 24603
+    },
+    "screenshots/appbar-photos-expanded-dark.json": {
+      "sha256": "87699e30d42b4b281c3fe055d56e076ae09be6990b04ca099c535dd8173ea28c",
+      "bytes": 93874
+    },
+    "screenshots/appbar-photos-expanded-light.png": {
+      "sha256": "89faa7c071f508ed0ed0ee19d75f460fd95c82b265ef813903834d861fce1db5",
+      "bytes": 17373
+    },
+    "screenshots/appbar-photos-expanded-light.json": {
+      "sha256": "ebc47352963e8d00a06c70eee70ee039e7e312c73e4898269271df0c7b61bbf5",
+      "bytes": 82745
+    },
+    "screenshots/metro-recents-centered-current-app.png": {
+      "sha256": "04fb24b9dfe47c27471a92ef6147e7f609fbd6266997d01c521fd6232f46fe5d",
+      "bytes": 35814
+    },
+    "screenshots/metro-recents-centered-current-app.json": {
+      "sha256": "7a320fa436a3fc5ffe2dd7cfd3705d654a047ee5c1015949ef14431c0940ca22",
+      "bytes": 136178
+    },
+    "screenshots/metro-recents-held-downward-card.png": {
+      "sha256": "0b946ca69eba06338f5d9f5868d238363c0e4b66824b17331e645d7502890932",
+      "bytes": 37550
+    },
+    "screenshots/metro-recents-held-downward-card.json": {
+      "sha256": "4e507c68e4593387bd2941cc63be3f586231380513bf98125d447ce87eaeb7ad",
+      "bytes": 136179
+    },
+    "screenshots/metro-recents-horizontal-native-paging.png": {
+      "sha256": "958ec2a99ed86bb1998b696f3894c6c54b540eebbada1bb71c1a39d1264a28c0",
+      "bytes": 57004
+    },
+    "screenshots/metro-recents-horizontal-native-paging.json": {
+      "sha256": "082541c57be76103edc59e30316fe8ed9809c78f2d213d090ddcba8eb56feaf9",
+      "bytes": 136192
+    },
+    "screenshots/metro-recents-native-swipe-dismissed.png": {
+      "sha256": "7bb099badcb8c2af0f675f3d0ff946ff80645c4bb5906e2160b4a15a61f59868",
+      "bytes": 65360
+    },
+    "screenshots/metro-recents-native-swipe-dismissed.json": {
+      "sha256": "b974da1c961e9c6835326ca74eea0ef63ec4732455f5d5cb8baab29bdc4a90e8",
+      "bytes": 130536
+    },
+    "screenshots/volume-mini-player-playing.png": {
+      "sha256": "8915f226c427efe946b190ec77db846e1142192cc74db8e64bafb43dc9f647e8",
+      "bytes": 148559
+    },
+    "screenshots/volume-mini-player-playing.json": {
+      "sha256": "c7bc4e71f68dd1538a95f045fd767488826253cab2e05db1f3ca7b6efc157795",
+      "bytes": 139593
+    },
+    "screenshots/volume-mini-player-locked.png": {
+      "sha256": "e5f0849e411054432cd707eff479499cd048a9289ee0ad853ea0f56ef304545f",
+      "bytes": 219438
+    },
+    "screenshots/volume-mini-player-locked.json": {
+      "sha256": "0f095583abe46ce44b202ceeb6dc8ef2d5a352a58451a7d88b283f7c5b3845be",
+      "bytes": 85745
+    },
+    "screenshots/display-landscape-volume-player-scroll.png": {
+      "sha256": "e6ed2bf47356738a6564029d14cbe0bd7784df2023f3baa7ea70448a49720e09",
+      "bytes": 17462
+    },
+    "screenshots/display-landscape-volume-player-scroll.json": {
+      "sha256": "0877d27dbd928f011bdbf68e5b31c08debdb9f25e8ef7745e88579766bcf2ab4",
+      "bytes": 122728
+    },
+    "screenshots/shell-app-search-from-scrolled-list.png": {
+      "sha256": "92d775ce4ba232b4a636ccd43694079b6874be8750fa8740afe96c3fa5480ba7",
+      "bytes": 13166
+    },
+    "screenshots/shell-app-search-from-scrolled-list.json": {
+      "sha256": "ee69d6fa073f90580a788a7c3c40b132685e091a9f8ccd39ad6adffd88b08324",
+      "bytes": 55714
+    },
+    "screenshots/shell-app-catalog-restored-after-search.png": {
+      "sha256": "8fffd9af00c5e09c4410b658773713f3663a4c05b7788c6435caafff48180639",
+      "bytes": 31356
+    },
+    "screenshots/shell-app-catalog-restored-after-search.json": {
+      "sha256": "9d97c00e3beee7bf5d56719279b48f1930a9dee585271be5e3e274032a73f3cd",
+      "bytes": 118485
+    },
+    "candidate-results.json": {
+      "sha256": "f6e392d712e33807eaaecfeff0e807eb61797ab73406604f66c7f8f9be1a8594",
+      "bytes": 68771
+    },
+    "appbar-opacity-pixels.json": {
+      "sha256": "20a21784a46fac1ca3e20abe3afccc89f2de13fa27444e55ea36ca6fd4a77b59",
+      "bytes": 13985
+    }
+  }
+}

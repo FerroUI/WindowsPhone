@@ -1,0 +1,326 @@
+{
+  "schema": 1,
+  "reviewed_at_utc": "2026-11-29T09:59:41.506Z",
+  "repository": "FerroUI/WindowsPhone",
+  "pull_request": {
+    "number": 10,
+    "url": "https://github.com/FerroUI/WindowsPhone/pull/10",
+    "branch": "codex/metro-shell-navigation"
+  },
+  "source": {
+    "candidate_head": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+    "local_tested_commit": "a6af5e0370eb445c4d3369d298dc5e00daf4a990",
+    "base": "5a1272f756256fa5b53d3a284fd0c8fd4c66c96f",
+    "actual_ci_checkout": "33e474e69f4708ba57f488c1f6bb6d7e36070999",
+    "actual_ci_checkout_kind": "GitHub pull-request synthetic merge",
+    "ci_checkout_parents": [
+      "5a1272f756256fa5b53d3a284fd0c8fd4c66c96f",
+      "88d43890773f7d9c562dbe4aeca66159d96ad884"
+    ],
+    "tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "candidate_local_tested_and_ci_checkout_trees_equal": true,
+    "framework_submodule": {
+      "path": "FerroUI",
+      "commit": "67abfe779f0ac28186d65dfd500565cb545fe765"
+    },
+    "rust_toolchain": "1.99.0",
+    "proof": [
+      "Both workflow run metadata report the candidate head.",
+      "Checkout logs and mounted artifact head.txt report the synthetic merge SHA.",
+      "GitHub git-commit API confirms the synthetic merge tree and parents.",
+      "Local git rev-parse confirms the candidate tree; local tests were performed on the equivalent a6af5e0 tree."
+    ]
+  },
+  "overall": {
+    "status": "passed",
+    "workflow_runs": 2,
+    "workflow_attempts_each": 1,
+    "failed_jobs": 0,
+    "failed_steps": 0,
+    "reruns": 0,
+    "note": "Counts describe the individual gates. Repeated Java, package and Rust checks across the two workflows are not distinct test cases."
+  },
+  "runs": [
+    {
+      "id": 46248313380,
+      "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313380",
+      "workflow": "Verify Android hosts",
+      "path": ".github/workflows/android.yml",
+      "run_number": 73,
+      "event": "pull_request",
+      "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-29T09:37:17Z",
+      "updated_at": "2026-11-29T09:49:35Z",
+      "check_suite_id": 125105742517,
+      "jobs": [
+        {
+          "id": 141300437536,
+          "name": "android",
+          "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313380/job/141300437536",
+          "check_run_url": "https://api.github.com/repos/FerroUI/WindowsPhone/check-runs/141300437536",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-29T09:37:20Z",
+          "completed_at": "2026-11-29T09:49:34Z",
+          "step_count": 20,
+          "failed_steps": [],
+          "non_success_steps": []
+        }
+      ],
+      "tests": {
+        "java_pure_contract_assertions": 135,
+        "python": {
+          "verify_android_package_test": 8,
+          "total": 8
+        },
+        "rust_phone_android_lib": {
+          "passed": 8,
+          "failed": 0
+        },
+        "package_variants": [
+          "app",
+          "launcher"
+        ],
+        "package_architecture": "arm64-v8a",
+        "zipalign_successes": 2,
+        "embedding_check": "cargo check --locked -p phone-android --no-default-features --target aarch64-linux-android"
+      },
+      "scope": [
+        "Build application and separate HOME launcher debug APKs for ARM64.",
+        "Check Android embedding with no default features.",
+        "Verify merged manifests, package/role/SDK declarations, JNI_OnLoad export, ELF and APK ZIP 16 KiB alignment."
+      ],
+      "artifacts": [
+        {
+          "id": 15305034557,
+          "name": "phone-android-arm64-debug",
+          "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313380/artifacts/15305034557",
+          "api_url": "https://api.github.com/repos/FerroUI/WindowsPhone/actions/artifacts/15305034557",
+          "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+          "size_bytes": 77764830,
+          "digest": "sha256:4d0a4e289592e6bd1e8509dce38d3618418717de51d9e491a94ad6aeeed6b0b0",
+          "created_at": "2026-11-29T09:49:31Z",
+          "expires_at": "2026-12-02T09:49:26Z",
+          "expired": false,
+          "local_archive_verified": false,
+          "review_scope": "GitHub artifact metadata and successful producing job logs; APK ZIP was not downloaded or locally inspected."
+        }
+      ]
+    },
+    {
+      "id": 46248313429,
+      "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313429",
+      "workflow": "Verify Android mounted UI",
+      "path": ".github/workflows/android-ui.yml",
+      "run_number": 68,
+      "event": "pull_request",
+      "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-11-29T09:37:17Z",
+      "updated_at": "2026-11-29T09:54:41Z",
+      "check_suite_id": 125105742626,
+      "jobs": [
+        {
+          "id": 141300437494,
+          "name": "android-ui",
+          "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313429/job/141300437494",
+          "check_run_url": "https://api.github.com/repos/FerroUI/WindowsPhone/check-runs/141300437494",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-11-29T09:37:20Z",
+          "completed_at": "2026-11-29T09:54:40Z",
+          "step_count": 23,
+          "failed_steps": [],
+          "non_success_steps": []
+        }
+      ],
+      "tests": {
+        "java_pure_contract_assertions": 135,
+        "python": {
+          "verify_android_package_test": 8,
+          "verify_android_home_test": 9,
+          "verify_android_ui_test": 8,
+          "verify_android_device_test": 3,
+          "verify_android_calls_test": 10,
+          "verify_android_bootstrap_test": 19,
+          "total": 57
+        },
+        "rust_phone_android_lib": {
+          "passed": 8,
+          "failed": 0
+        },
+        "package_variants": [
+          "app",
+          "launcher"
+        ],
+        "package_architecture": "x86_64",
+        "zipalign_successes": 2,
+        "mms_codec_assertions": 13,
+        "mms_codec_rf_requests": 0
+      },
+      "scope": [
+        "Build and validate x86_64 app and launcher APKs.",
+        "Run both variants on a private API 36 x86_64 Android emulator with software graphics.",
+        "Verify native geometry, Start/Wallet/Back routes, actual HOME role/reentry, cold-Start SMS unread badge, rendered notification bootstrap and revocation, incoming call ownership and MMS codec."
+      ],
+      "artifacts": [
+        {
+          "id": 15305790208,
+          "name": "phone-android-x86_64-ui",
+          "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313429/artifacts/15305790208",
+          "api_url": "https://api.github.com/repos/FerroUI/WindowsPhone/actions/artifacts/15305790208",
+          "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+          "size_bytes": 5461251,
+          "digest": "sha256:5381f5366c86b74a3791641839490a3622485d459ca48c724f76dbc629a7ee2f",
+          "created_at": "2026-11-29T09:54:38Z",
+          "expires_at": "2026-12-02T09:54:37Z",
+          "expired": false,
+          "local_archive_verified": true,
+          "review_scope": "Downloaded ZIP SHA-256 matches GitHub digest; inspected result, source head, selected observations, restoration evidence and two screenshots."
+        },
+        {
+          "id": 15304559731,
+          "name": "phone-android-x86_64-debug",
+          "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313429/artifacts/15304559731",
+          "api_url": "https://api.github.com/repos/FerroUI/WindowsPhone/actions/artifacts/15304559731",
+          "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+          "size_bytes": 85270354,
+          "digest": "sha256:497a51a8598b82ef5b92a77753485fc67a4255f5681ca962a2fe30a2933de6f5",
+          "created_at": "2026-11-29T09:54:37Z",
+          "expires_at": "2026-12-02T09:54:28Z",
+          "expired": false,
+          "local_archive_verified": false,
+          "review_scope": "GitHub artifact metadata and successful producing job logs; APK ZIP was not downloaded or locally inspected."
+        }
+      ]
+    }
+  ],
+  "mounted_evidence": {
+    "artifact_id": 15305790208,
+    "verified_zip_sha256": "5381f5366c86b74a3791641839490a3622485d459ca48c724f76dbc629a7ee2f",
+    "result": "passed",
+    "exit_code": 0,
+    "final_phase": "Native geometry, Back, active HOME, cold-Start SMS badge, rendered notification bootstrap/revocation, restored access, incoming call ownership and MMS codec passed",
+    "device": {
+      "api": 36,
+      "abi": "x86_64",
+      "serial": "emulator-5584",
+      "gpu": "software",
+      "display_pixels": [
+        720,
+        1440
+      ],
+      "density_dpi": 320
+    },
+    "evidence_counts": {
+      "screenshots": 19,
+      "observation_json_files_listed_in_result": 30,
+      "note": "Capture/observation counts are evidence files, not independent assertions or test cases."
+    },
+    "geometry_observed": {
+      "render_scaling": 2,
+      "client_logical": [
+        360,
+        720
+      ],
+      "safe_area_logical": {
+        "top": 68,
+        "bottom": 24,
+        "left": 0,
+        "right": 0
+      },
+      "screen_logical": {
+        "x": 0,
+        "y": 68,
+        "width": 360,
+        "height": 628
+      },
+      "status_bar_fully_visible": true
+    },
+    "independently_inspected_observations": {
+      "app_route_sequence": [
+        "Start",
+        "org.ferroui.wallet",
+        "Start"
+      ],
+      "home_return": {
+        "route": "Start",
+        "launcher": "active",
+        "mode": "launcher"
+      },
+      "cold_start_sms": {
+        "route": "Start",
+        "device_unread": 1,
+        "tile_badge_text": "1",
+        "badge_fully_visible": true
+      },
+      "notification_grant": {
+        "native_count": 3,
+        "fixture_title_and_body_visible": true,
+        "action_center_fully_visible": true
+      },
+      "notification_revoke": {
+        "native_count": 0,
+        "fixture_labels_remaining": 0
+      },
+      "active_call": {
+        "native_call_visible": true,
+        "foreground_service_type": 4,
+        "foreground_notification": true,
+        "call_style": true
+      },
+      "ended_call": {
+        "foreground_service_type": 0,
+        "foreground_notification": false,
+        "call_style": false
+      },
+      "bounded_call_log_fixture": "Count 3 to 1; two captured NEW flags only; IS_READ unchanged; stale token rejected; three owned rows removed.",
+      "mms_codec": {
+        "result": "passed",
+        "assertions": 13,
+        "rf_requests": 0
+      }
+    },
+    "cleanup_independently_compared": {
+      "home_role_restored": true,
+      "sms_role_restored": true,
+      "dialer_role_restored": true,
+      "notification_listeners_restored": true,
+      "current_user_unchanged": true
+    },
+    "visual_sample_review": {
+      "files": [
+        "app-start.png",
+        "device-action-center.png"
+      ],
+      "finding": "Native Start tiles and rendered notification fixture are visible inside Android-owned safe areas; these samples confirm mounted rendering, not original Windows Phone pixel parity."
+    },
+    "artifact_url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313429/artifacts/15305790208",
+    "evidence_path_basis": "Filenames are relative to the root of the phone-android-x86_64-ui artifact (15305790208)."
+  },
+  "limitations": [
+    "ARM64 gate verifies build/package contracts; no physical ARM64 device execution was performed.",
+    "Mounted runtime coverage uses a private API 36 x86_64 emulator with software graphics, not OEM hardware or a physical SIM/carrier network.",
+    "This Android gate does not exercise the newly added recents swipe, Apps search or mini-player pointer scenarios; their browser/headless evidence belongs to separate gates.",
+    "HOME/SMS/dialer roles and listener authority are selected only in the private CI device. Human chooser consent/denial and OEM-specific permission behavior are not established.",
+    "Incoming call teardown is driven by a simulated remote hangup, not the native End button; no destination call or RF/carrier message is sent.",
+    "MMS validation is bounded codec/contract evidence, not carrier APN or real MMS send/receive qualification.",
+    "Bluetooth/headset behavior, broad process-death/device-lifecycle cases and physical hardware behavior are not established.",
+    "Debug APK and emulator success do not establish store distribution readiness or 100% Windows Phone visual, timing or behavioral parity. Android retains its own system bars and authority."
+  ],
+  "integration": {
+    "sha": "654f0c5db7d0cfb5e548cc44e90c24bfeae21b11",
+    "tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "matches_tested_tree": true,
+    "note": "These workflows ran against the PR synthetic merge checkout, not this merged-main commit. The candidate, CI checkout and merged main have identical Git trees."
+  },
+  "record_provenance": {
+    "source_report_sha256": "6a618bb8bbe95f0c0968b95ae65e63b084ba6c81e9aa36ab10dec0cfa6838175",
+    "normalization": "Workspace-specific ZIP and extraction paths omitted; original candidate observations, scope, hashes and limits preserved. Merged-main tree provenance added."
+  }
+}

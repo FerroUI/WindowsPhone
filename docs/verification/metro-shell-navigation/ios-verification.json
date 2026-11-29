@@ -1,0 +1,568 @@
+{
+  "schema": 1,
+  "repository": "FerroUI/WindowsPhone",
+  "pull_request": {
+    "number": 10,
+    "url": "https://github.com/FerroUI/WindowsPhone/pull/10"
+  },
+  "identity": {
+    "head_sha": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+    "head_tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "checkout_sha": "33e474e69f4708ba57f488c1f6bb6d7e36070999",
+    "checkout_kind": "GitHub pull-request synthetic merge",
+    "checkout_tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "checkout_matches_head_tree": true,
+    "checkout_parents": [
+      "5a1272f756256fa5b53d3a284fd0c8fd4c66c96f",
+      "88d43890773f7d9c562dbe4aeca66159d96ad884"
+    ],
+    "ferroui_submodule_sha": "67abfe779f0ac28186d65dfd500565cb545fe765"
+  },
+  "workflow": {
+    "id": 46248313428,
+    "name": "Verify iOS host",
+    "number": 73,
+    "attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428",
+    "started_at": "2026-11-29T09:37:17Z",
+    "completed_observation_at": "2026-11-29T09:58:30Z",
+    "check_suite_id": 125105742622,
+    "job": {
+      "id": 141300437517,
+      "name": "ios",
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428/job/141300437517",
+      "checks": [
+        {
+          "number": 1,
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 2,
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Read pinned toolchain",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 4,
+          "name": "Install pinned Rust and iOS standard library",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 5,
+          "name": "Normalize framework source timestamps",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 6,
+          "name": "Run actions/cache/restore@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 7,
+          "name": "Verify portable iOS completion contracts",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 8,
+          "name": "Type check the optional carrier provider for physical iPhone",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 9,
+          "name": "Check all native bridge files against the simulator SDK",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 10,
+          "name": "Build and bundle the standard UIKit application",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 11,
+          "name": "Build and bundle the optional carrier provider",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 12,
+          "name": "Cache the successfully built UIKit application",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 13,
+          "name": "Verify native UI, device roundtrips and activation",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 14,
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 15,
+          "name": "Run actions/upload-artifact@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 30,
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "number": 31,
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  },
+  "environment": {
+    "target": "aarch64-apple-ios-sim",
+    "rust": "1.99.0",
+    "rustc_commit": "b940084d7",
+    "rustc_date": "2026-09-28",
+    "xcode": "26.6",
+    "xcode_build": "17F113",
+    "minimum_ios_deployment_target": "15.0",
+    "simulator_runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+    "simulator_device_type": "com.apple.CoreSimulator.SimDeviceType.iPhone-11",
+    "simulator_uuid": "EF8BD43D-FB84-40B9-AD9E-396605AD88C4",
+    "cold_build": true
+  },
+  "automated_verification": {
+    "portable_tests": [
+      {
+        "scope": "scripts/verify_ios_smoke_test.py",
+        "passed": 11,
+        "failed": 0
+      },
+      {
+        "scope": "scripts/collect_ios_failure_test.py",
+        "passed": 11,
+        "failed": 0
+      },
+      {
+        "scope": "cargo test --locked -p phone-ios --lib",
+        "passed": 12,
+        "failed": 0
+      },
+      {
+        "scope": "cargo test --locked -p phone-ios --lib --features ios26-telephony",
+        "passed": 12,
+        "failed": 0
+      }
+    ],
+    "builds": [
+      {
+        "scope": "Standard UIKit application for iOS Simulator",
+        "conclusion": "success",
+        "duration": "9m 03s"
+      },
+      {
+        "scope": "Optional ios26-telephony application for iOS Simulator",
+        "conclusion": "success",
+        "duration": "44.37s"
+      },
+      {
+        "scope": "Optional carrier provider Swift typecheck for arm64-apple-ios15.0",
+        "conclusion": "success"
+      },
+      {
+        "scope": "All Objective-C bridge files against simulator SDK, WP_IOS_TELEPHONY=0 and 1",
+        "conclusion": "success"
+      }
+    ],
+    "native_xctest": {
+      "scope": "PhonePromptTests.testOpenWindowsPhoneURLs",
+      "passed": 1,
+      "failed": 0,
+      "duration_seconds": 139.75,
+      "result_bundle": "prompt-ui.xcresult",
+      "activation_driver": "XCUIDevice.shared.system.open",
+      "system_open_activations": 6,
+      "opened_uris": [
+        "ferroui-phone://app/org.ferroui.wallet",
+        "ferroui-phone://app/phone.phone?path=dial/KzEgMjAyIDU1NSAwMTQ3",
+        "ferroui-phone://app/phone.people?path=device",
+        "ferroui-phone://app/phone.messaging?path=compose",
+        "ferroui-phone://app/phone.settings?path=device",
+        "ferroui-phone://home"
+      ],
+      "navigation_driver": "XCUIElement.tap",
+      "navigation_taps": 4,
+      "navigation": [
+        {
+          "sequence": 1,
+          "control": "HardwareSearch",
+          "screenshot": "navigation-1-button.png",
+          "bright_opaque_pixels": 464
+        },
+        {
+          "sequence": 2,
+          "control": "HardwareBack",
+          "screenshot": "navigation-2-button.png",
+          "bright_opaque_pixels": 535
+        },
+        {
+          "sequence": 3,
+          "control": "HardwareSearch",
+          "screenshot": "navigation-3-button.png",
+          "bright_opaque_pixels": 464
+        },
+        {
+          "sequence": 4,
+          "control": "HardwareStart",
+          "screenshot": "navigation-4-button.png",
+          "bright_opaque_pixels": 1860
+        }
+      ],
+      "result_lines": [
+        "Test Case '-[PhonePromptTests.PhonePromptTests testOpenWindowsPhoneURLs]' passed (139.750 seconds).",
+        "\t Executed 1 test, with 0 failures (0 unexpected) in 139.750 (139.756) seconds",
+        "\t Executed 1 test, with 0 failures (0 unexpected) in 139.750 (139.759) seconds",
+        "\t Executed 1 test, with 0 failures (0 unexpected) in 139.750 (139.763) seconds",
+        "** TEST EXECUTE SUCCEEDED **"
+      ]
+    },
+    "simulator_device_checks": {
+      "passed": 7,
+      "failed": 0,
+      "checks": [
+        {
+          "name": "network_path_observed",
+          "passed": true,
+          "semantics": "network path availability, not Internet reachability"
+        },
+        {
+          "name": "location_authorization_observed",
+          "passed": true
+        },
+        {
+          "name": "observed_simulator_capabilities",
+          "passed": true
+        },
+        {
+          "before": 0.5,
+          "name": "brightness_read_only",
+          "observed": 0.5,
+          "passed": true,
+          "refusal": "Screen brightness is read-only in iOS Simulator.",
+          "requested": 0.67
+        },
+        {
+          "name": "contact_create_and_query",
+          "passed": true
+        },
+        {
+          "name": "contact_update_and_query",
+          "passed": true
+        },
+        {
+          "name": "contact_delete_and_query",
+          "passed": true
+        }
+      ],
+      "status": "passed",
+      "simulator_only": true,
+      "sent_calls": 0,
+      "sent_messages": 0,
+      "cleanup_errors": [],
+      "error": null,
+      "physical_brightness": "requires_device_qualification"
+    },
+    "retained_runtime": {
+      "native": {
+        "application_delegate": "FerroAppDelegate",
+        "application_state": 0,
+        "bundle_id": "org.ferroui.windowsphone",
+        "launch_id": "3148380E-DF87-4AF9-95F5-4F85DC0EB672",
+        "pid": 27589,
+        "scenes": [
+          {
+            "activation_state": 0,
+            "delegate_class": "FerroSceneDelegate",
+            "scene_class": "UIWindowScene",
+            "session_id": "8487B9BF-3CF2-4658-B219-C07938185B97"
+          }
+        ]
+      },
+      "client": {
+        "height": 896,
+        "width": 414
+      },
+      "safe_area": {
+        "bottom": 34,
+        "left": 0,
+        "right": 0,
+        "top": 48
+      },
+      "screen": {
+        "height": 814,
+        "width": 414,
+        "x": 0,
+        "y": 48
+      },
+      "render_scaling": 2
+    },
+    "observations": [
+      {
+        "file": "start.json",
+        "screenshot": "start.png",
+        "sequence": 6,
+        "route": "Start",
+        "ready": true
+      },
+      {
+        "file": "wallet.json",
+        "screenshot": "wallet.png",
+        "sequence": 166,
+        "route": {
+          "Extension": {
+            "app": "org.ferroui.wallet",
+            "path": ""
+          }
+        },
+        "ready": true
+      },
+      {
+        "file": "phone.json",
+        "screenshot": "phone.png",
+        "sequence": 196,
+        "route": {
+          "App": "Phone"
+        },
+        "ready": true
+      },
+      {
+        "file": "people.json",
+        "screenshot": "people.png",
+        "sequence": 215,
+        "route": {
+          "App": "People"
+        },
+        "ready": true
+      },
+      {
+        "file": "messages.json",
+        "screenshot": "messages.png",
+        "sequence": 308,
+        "route": {
+          "App": "Messaging"
+        },
+        "ready": true
+      },
+      {
+        "file": "settings.json",
+        "screenshot": "settings.png",
+        "sequence": 345,
+        "route": {
+          "Setting": "device services"
+        },
+        "ready": true
+      },
+      {
+        "file": "home-restored.json",
+        "screenshot": "home-restored.png",
+        "sequence": 373,
+        "route": "Start",
+        "ready": true
+      },
+      {
+        "file": "navigation-search.json",
+        "screenshot": "navigation-search.png",
+        "sequence": 396,
+        "route": "Search",
+        "ready": true
+      },
+      {
+        "file": "navigation-back.json",
+        "screenshot": "navigation-back.png",
+        "sequence": 407,
+        "route": "Start",
+        "ready": true
+      },
+      {
+        "file": "navigation-search-again.json",
+        "screenshot": "navigation-search-again.png",
+        "sequence": 417,
+        "route": "Search",
+        "ready": true
+      },
+      {
+        "file": "navigation-start.json",
+        "screenshot": "navigation-start.png",
+        "sequence": 426,
+        "route": "Start",
+        "ready": true
+      }
+    ],
+    "observations_same_process_launch_and_scene": true
+  },
+  "visual_review": {
+    "method": "Direct inspection of retained PNG screenshots; separate from native runtime assertions and logs.",
+    "inspected": [
+      {
+        "file": "start.png",
+        "sha256": "e5842377abd60d759a0c1fb8a51e9b53a0ff29073ec006bf0f7273f26aaf2df3",
+        "observed": "Black Start canvas, cyan primary tiles, visible labels and full-width Photos tile inside the iOS safe area."
+      },
+      {
+        "file": "navigation-search.png",
+        "sha256": "2640b8b3cbdfbc338fcdd642a5041ba652fdee3d3f66bd3aed4a1581d1ec421a",
+        "observed": "Cortana Search page with ring, prompt, suggestions and bottom app bar."
+      },
+      {
+        "file": "navigation-2-button.png",
+        "sha256": "6fa96a3fb5cc3d23f3323aa7005fd200e8f84550efacc81d09f40e9a0324d223",
+        "observed": "White Back vector is rendered on the black navigation button."
+      },
+      {
+        "file": "settings.png",
+        "sha256": "6b63d0878e44c07fbe50803dcd6d8893b762e1cd5d26f7a964f2c8ec1854fa1f",
+        "observed": "Device-services page renders heading and settings rows with bottom navigation visible."
+      },
+      {
+        "file": "phone.png",
+        "sha256": "dc78de7c1ced638d447717a66541a4b35c7c119af4b682ae7ee21ddab855d027",
+        "observed": "Dialer renders the activation number +1 202 555 0147, keypad, call/save controls, app bar and hardware navigation. No call was placed."
+      },
+      {
+        "file": "people.png",
+        "sha256": "8673c31f05b521ecf44cc6444db086fb615eed27b5bf7782f3972f7bd04090ca",
+        "observed": "People panorama renders the device pane, no-device-contacts message and adjacent-pane preview."
+      },
+      {
+        "file": "navigation-start.png",
+        "sha256": "270bb4c76d1d835ab39410dce8d2854107341b8ecead42b97888633f79795742",
+        "observed": "The retained frame after HardwareStart shows the Start tile layout again."
+      }
+    ],
+    "supplementary_pixel_check": {
+      "screenshot_count": 11,
+      "screenshot_dimensions_pixels": {
+        "width": 828,
+        "height": 1792
+      },
+      "method": "For each observation's navigation button bounds multiplied by render_scaling=2, count pixels whose R, G and B channels all exceed 180.",
+      "all_screens_match": true,
+      "bright_pixels_per_button": {
+        "HardwareBack": 480,
+        "HardwareStart": 1834,
+        "HardwareSearch": 391
+      },
+      "scope": "Confirms nonempty navigation ink; does not establish Windows Phone visual equivalence."
+    },
+    "observed_result": "Reviewed frames show mounted, legible Metro surfaces. No blank or missing-page rendering was observed in this retained sample."
+  },
+  "artifacts": [
+    {
+      "id": 15305487188,
+      "name": "ios-verification",
+      "size_in_bytes": 3780677,
+      "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428/artifacts/15305487188",
+      "created_at": "2026-11-29T09:58:12Z",
+      "expires_at": "2026-12-06T09:58:10Z",
+      "digest": "sha256:0367c6d5d5285b5b25b663bef01f725bd92ccefc66510717c5ca85ed9f8d7607",
+      "expired_when_checked": false,
+      "downloaded": true,
+      "independently_verified_sha256": "0367c6d5d5285b5b25b663bef01f725bd92ccefc66510717c5ca85ed9f8d7607",
+      "independent_digest_match": true,
+      "digest_evidence": "Artifact API, upload log and independently hashed downloaded ZIP"
+    },
+    {
+      "id": 15305293310,
+      "name": "phone-ios-simulator",
+      "size_in_bytes": 54613013,
+      "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428/artifacts/15305293310",
+      "created_at": "2026-11-29T09:58:21Z",
+      "expires_at": "2026-12-02T09:58:12Z",
+      "digest": "sha256:c3907150ac359737ce64648f43407d66c9223e58b1d348b4e91f21f36e4c984a",
+      "expired_when_checked": false,
+      "downloaded": false,
+      "independently_verified_sha256": null,
+      "independent_digest_match": null,
+      "digest_evidence": "Artifact API and upload log only; ZIP not downloaded"
+    }
+  ],
+  "retries": {
+    "workflow_attempt": 1,
+    "workflow_reruns": 0,
+    "native_xctest_execution_count": 1,
+    "note": "The successful first workflow attempt and one successful XCTest execution were observed. No failing test retry was present in the reviewed log."
+  },
+  "limitations": [
+    "This is iOS Simulator evidence, not entitled physical iPhone or carrier-device qualification.",
+    "Both standard and optional carrier builds compiled. Native smoke ran against the optional carrier simulator bundle; unsupported carrier roles were reported as unavailable.",
+    "Physical brightness remains requires_device_qualification; the simulator read-only refusal passed.",
+    "No calls or messages were sent. Contacts CRUD used the simulator provider and reported no cleanup errors.",
+    "The existing iOS smoke verifies mounting, URL activation, hardware Search/Back/Start taps and device roundtrips. It does not exercise the new Apps-list search, recent-card swipe gestures, now-playing mini-player transports or app-bar opacity pixel matrix.",
+    "Visual review covers the retained sample at 414x896 logical points. It does not establish 100 percent Windows Phone 8.1 Update parity.",
+    "Artifact links expire at the recorded times. Machine-specific download and extraction paths are omitted from this repository record."
+  ],
+  "evidence_locations": {
+    "job_log_url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428/job/141300437517",
+    "evidence_files": [
+      "phase.txt",
+      "simulator.txt",
+      "owned-installation.json",
+      "device-tests.json",
+      "prompt-handler.json",
+      "xctest.log",
+      "prompt-ui.xcresult",
+      "start.json",
+      "navigation-start.json"
+    ],
+    "selected_file_sha256": {
+      "start.png": "e5842377abd60d759a0c1fb8a51e9b53a0ff29073ec006bf0f7273f26aaf2df3",
+      "navigation-search.png": "2640b8b3cbdfbc338fcdd642a5041ba652fdee3d3f66bd3aed4a1581d1ec421a",
+      "settings.png": "6b63d0878e44c07fbe50803dcd6d8893b762e1cd5d26f7a964f2c8ec1854fa1f",
+      "phone.png": "dc78de7c1ced638d447717a66541a4b35c7c119af4b682ae7ee21ddab855d027",
+      "people.png": "8673c31f05b521ecf44cc6444db086fb615eed27b5bf7782f3972f7bd04090ca",
+      "navigation-start.png": "270bb4c76d1d835ab39410dce8d2854107341b8ecead42b97888633f79795742",
+      "navigation-2-button.png": "6fa96a3fb5cc3d23f3323aa7005fd200e8f84550efacc81d09f40e9a0324d223",
+      "phase.txt": "6590205a8420f4a1b9305ec3c7955045b240a372aa0b35f46f454318c0f86e55",
+      "simulator.txt": "ffb4214a430680f4bdfd87f46a8a902ee9a3c52be2a692fc15afd7fac6e87281",
+      "start.json": "ae99fc62ec9cdee6ba0325b0f0b1a55f7f14c6fa549c19a4d8f8b808dcd200ff",
+      "device-tests.json": "e569614475aa5ddc99429efd0725b30edd92d1ad58439815455c45d499e77187",
+      "prompt-handler.json": "a28443bca638786b17dd202dbd7238fa769750b76f41b99487c5d82475efaf30"
+    },
+    "artifact_id": 15305487188,
+    "artifact_url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313428/artifacts/15305487188",
+    "evidence_path_basis": "Filenames are relative to the root of the ios-verification artifact (15305487188)."
+  },
+  "integration": {
+    "sha": "654f0c5db7d0cfb5e548cc44e90c24bfeae21b11",
+    "tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "matches_tested_tree": true,
+    "note": "These workflows ran against the PR synthetic merge checkout, not this merged-main commit. The candidate, CI checkout and merged main have identical Git trees."
+  },
+  "record_provenance": {
+    "source_report_sha256": "aebdf5d2bb25a1bbf9abfb3b60d284017759dc2e7462f7bb241ba43c2113ba04",
+    "normalization": "Workspace-specific ZIP and extraction paths omitted and the local-retention note replaced by artifact expiry/path attribution; original candidate observations, scope, hashes and other limits preserved. Merged-main tree provenance added."
+  }
+}

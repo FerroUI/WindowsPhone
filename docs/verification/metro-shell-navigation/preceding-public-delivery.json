@@ -1,0 +1,420 @@
+{
+  "checked_at": "2026-11-29T09:57:04.633458+00:00",
+  "url": "https://ferroui.com/WindowsPhone/",
+  "source_commit": "5a1272f756256fa5b53d3a284fd0c8fd4c66c96f",
+  "run": 46245846869,
+  "compiled_artifact": 15305207309,
+  "passed": true,
+  "checks": [
+    {
+      "path": "/",
+      "status": 200,
+      "mime": "text/html",
+      "bytes": 1359,
+      "sha256": "ce768e0d4713226a28997be0e28ae80734de3630a2ffd0aa799681be5519fdea",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "Selawik-LICENSE.txt",
+      "status": 200,
+      "mime": "text/plain",
+      "bytes": 4508,
+      "sha256": "37759b799556a6b46c7e540fb7b2fb31d91b43d6943717099065f27f96c276d7",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "alarm-alert.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3809,
+      "sha256": "59c1f93cafb6123e2016215d82d515ae502cd61d92a1081ae442feb3781284da",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "app.css",
+      "status": 200,
+      "mime": "text/css",
+      "bytes": 2201,
+      "sha256": "8f6f75a5639dea3baca1a7f1cbf313ee2e43ac4158930e74dcf1f6b300800133",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "backup-format.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 5431,
+      "sha256": "5466529f27da8532c21202024cc15316eb485915ae10c85d663e2c9d3ed77f56",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "backup.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2705,
+      "sha256": "ef88e847f54ebfe573941b39d23e0339af033d81137aadc23229e617d332b2ec",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "browser-lifecycle.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 1950,
+      "sha256": "357865f759f744e3473f8dc6809ffafe7e361969374ef7df665335bde3464fc1",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "canvas-sizing.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2032,
+      "sha256": "b49813a7efb22287b7fc598df812ec9030eb46df2debd35954db2eb3061493b9",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "display-environment.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3398,
+      "sha256": "7a32e29742f35600b31646b354d67987d463ddfeabfb7dea5ac631d919babc47",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "document-share.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 1618,
+      "sha256": "11ccd67a7f9eeb9ba57ebeedae645dd10f2f616c54d5e8d6449d696d200e5a54",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "documents.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 1276,
+      "sha256": "2c03df5c4aef89cd2035da441183cf269353f11495bb37154e72f28c1f31a5b5",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "environment.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3374,
+      "sha256": "52b257ca7bf7b1de25b1c815caf395cb9f8a0131fa1a4d87803d82ecec2069b4",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "ferroui-loader.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 16165,
+      "sha256": "817aa151802ca2aa17c25861fac1271538edeaac4161b198e461d2e306fe5db6",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "ferroui-sw.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 1528,
+      "sha256": "339767474c06dc15f8230f690701a6b5e915cbeea68ff1dce53a830e71d8bbbb",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "ferroui.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 63171,
+      "sha256": "78c0510f61dc1086059de6f687f87d58bbef571b8f2c403d50a3948c9ff286f5",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "file-picker.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 675,
+      "sha256": "2195792306bb4423b3925b33c85cea0b6c4978c968c6faefd649ca7060b55d67",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "host.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 11364,
+      "sha256": "f657736305a62ba6903366b984c1f2df4a6041cb206151cd4cd9133bb7ae4ba2",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "http-tasks.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3564,
+      "sha256": "29a4bc959d36fca7a8050b72c3f9e92ab1e1eba16bce31727cfcfddc0e255c72",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "icon-192.png",
+      "status": 200,
+      "mime": "image/png",
+      "bytes": 1942,
+      "sha256": "c69c24e3dfe33b86f675218645b224f07edeb6942d3c16239d8181b555a4fb0b",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "icon-512.png",
+      "status": 200,
+      "mime": "image/png",
+      "bytes": 5763,
+      "sha256": "e3659e769a7bc3e3532bf7aefae9be3f27410fdd67c7e3abedeee8a1cd649dd0",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "icon.svg",
+      "status": 200,
+      "mime": "image/svg+xml",
+      "bytes": 212,
+      "sha256": "b4c3cb89b3d27ebc04b70404bd27a0d03aa6326773593c6b5d1a7958e829964a",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "index.html",
+      "status": 200,
+      "mime": "text/html",
+      "bytes": 1359,
+      "sha256": "ce768e0d4713226a28997be0e28ae80734de3630a2ffd0aa799681be5519fdea",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "main.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 4786,
+      "sha256": "c2e3bebb36aa78916f826acccfea3af8a621d4ec0c054d06c2f4f9c6d8070811",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "manifest.webmanifest",
+      "status": 200,
+      "mime": "application/manifest+json",
+      "bytes": 672,
+      "sha256": "9d31d9b018ba521e69330903bd8f2daac5e5b4fcb59d3e6d3b6bb5024ad0c0c8",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "map-tiles.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 7672,
+      "sha256": "3d1e24dd520213cb25ea04b91a272fbe09de02f0474c795820e9ed424d2faf12",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "media-session.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3152,
+      "sha256": "ee84b679b21e082e8541c689467a4b65a6767d9c101cb8e3b11add6c3543172d",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "media.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 10354,
+      "sha256": "c83a6a2169526e1740c96a755de9ede63470d92bf746f7b344e583e39f7af90c",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "phone-browser.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 207871,
+      "sha256": "16cdd293fb0512566a085463f75cc54faf0d44734887da5293bd85a032142112",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "phone-storage.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2253,
+      "sha256": "521ca91866869fd0aeb30f57eef5064b27e78648997f58d7611b55128715d09c",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "phone_browser.wasm",
+      "status": 200,
+      "mime": "application/wasm",
+      "bytes": 23942856,
+      "sha256": "6cee03c72b01cf6a6b31fbe501dec564bed6104c058134a01db9bd441980897e",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "pim.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2686,
+      "sha256": "1cc03b22781ba95c6b6baaa05669a7e65a340e2d1e3d676bdbb96c7ed365991f",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "platform-bridge.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 12132,
+      "sha256": "705c9477e0e31438cd71c9528abe8dad4d111c8e74ea51e92f0ef647638544d3",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "qr-worker.LICENSE.txt",
+      "status": 200,
+      "mime": "text/plain",
+      "bytes": 11358,
+      "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "qr-worker.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 133157,
+      "sha256": "76872c4f5c209d3d7594c0ffe652f42afc3e1fe32b6c8c7b23c6380ce6f18ce6",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "sdk-tasks.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 3064,
+      "sha256": "1f75a00e5d090ec731ad13d3abcb74addf69841fa25cd188a184b76c870a7bb1",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "storage-environment.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 1342,
+      "sha256": "c3f0828246a3a64f00602b037b7b04fb5c27f07a965bff5d5d08285b9474b97d",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "storage.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 27573,
+      "sha256": "a0c9d1ba7aef2a9e7cba10a79d61a99ba61db9faaa9290224ab07d39112d61fb",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "system-notifications.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2290,
+      "sha256": "e0bcc46572f01132bc77a79abee9c191c80ebb42d71458349937eefe000022b5",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "updates.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2535,
+      "sha256": "c745a2bdfd4db227c240de88cc10289784ff6146f2e00b22487ee18adf127fdb",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "urls.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 991,
+      "sha256": "439ec155863b50f92c7ac341eb16deb9b46907f5f34eca4ee0cac335871a5ae0",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    },
+    {
+      "path": "app-sw.js",
+      "status": 200,
+      "mime": "application/javascript",
+      "bytes": 2631,
+      "sha256": "ed531bcc13689495f98dc1e32786145796068bb53a88c6f3573781b326fb793d",
+      "matches_artifact": true,
+      "mime_accepted": true,
+      "last_modified": "Sun, 29 Nov 2026 09:53:41 GMT"
+    }
+  ]
+}

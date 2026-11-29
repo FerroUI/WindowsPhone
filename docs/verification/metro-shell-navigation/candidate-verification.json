@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-29",
+  "target": "Windows Phone 8.1 Update (2014)",
+  "pullRequest": "https://github.com/FerroUI/WindowsPhone/pull/10",
+  "source": {
+    "head": "88d43890773f7d9c562dbe4aeca66159d96ad884",
+    "ciCheckout": "33e474e69f4708ba57f488c1f6bb6d7e36070999",
+    "runtimeMain": "654f0c5db7d0cfb5e548cc44e90c24bfeae21b11",
+    "tree": "a0581a6e952049614ac0411100f9ec488fcd309f",
+    "ferroUI": "67abfe779f0ac28186d65dfd500565cb545fe765",
+    "rust": "1.99.0",
+    "sameTreeVerified": true
+  },
+  "run": {
+    "id": 46248313448,
+    "url": "https://github.com/FerroUI/WindowsPhone/actions/runs/46248313448",
+    "attempt": 1,
+    "conclusion": "success"
+  },
+  "browser": {
+    "jobId": 141300437590,
+    "rust": {
+      "passed": 542,
+      "failed": 0,
+      "ignored": 1
+    },
+    "rustTestResults": [
+      "test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 36 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.87s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.60s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.83s",
+      "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 60 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.37s",
+      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.79s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 91 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.29s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+    ],
+    "javascript": {
+      "passed": 91,
+      "failed": 0
+    },
+    "rendered": {
+      "passed": true,
+      "groups": 133,
+      "captures": 243,
+      "elapsedMs": 456992,
+      "errors": [],
+      "resultsFile": "candidate-results.json"
+    },
+    "ignoredNote": "The general Rust run leaves private_bus_media_controls ignored because it needs a private session bus; the Linux native job runs it separately and passes.",
+    "audioNote": "Volume/player browser flows use generated local silent WAV media and actual host playback observation. The short landscape fixture uses a controlled paused observation to validate layout, not audio."
+  },
+  "native": [
+    {
+      "platform": "Linux",
+      "jobId": 141300437773,
+      "conclusion": "success",
+      "portable": {
+        "passed": 36,
+        "ignored": 1
+      },
+      "launcher": {
+        "passed": 9,
+        "ignored": 1
+      },
+      "privateDBus": {
+        "passed": 1,
+        "ignored": 0
+      },
+      "sharedServices": {
+        "passed": 17
+      },
+      "completeHostBuildAndLink": "success"
+    },
+    {
+      "platform": "Windows 2022",
+      "jobId": 141300437720,
+      "conclusion": "success",
+      "portable": {
+        "passed": 33,
+        "ignored": 0
+      },
+      "launcher": {
+        "passed": 6,
+        "ignored": 0
+      },
+      "sharedServices": {
+        "passed": 16
+      },
+      "completeHostBuildAndLink": "success"
+    },
+    {
+      "platform": "macOS",
+      "jobId": 141300437831,
+      "conclusion": "success",
+      "portable": {
+        "passed": 32,
+        "ignored": 0
+      },
+      "launcher": {
+        "passed": 5,
+        "ignored": 0
+      },
+      "sharedServices": {
+        "passed": 17
+      },
+      "completeHostBuildAndLink": "success"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 15306016527,
+      "name": "ui-verification",
+      "sizeBytes": 13082412,
+      "sha256": "30386e423680e6bf8893d4f6a728dd966848a2052c053bc7cdd9c7f9d4683d4f",
+      "expiresAt": "2026-12-04T10:09:37Z",
+      "archiveHashIndependentlyVerified": true
+    },
+    {
+      "id": 15305047770,
+      "name": "original-emulator-windows-host",
+      "sizeBytes": 1019,
+      "sha256": "ebb6ea8586355964bf0c7715d76a1a473c6b9c6ed7560e785826be147a3c6778",
+      "expiresAt": "2026-12-06T09:39:24Z",
+      "archiveHashIndependentlyVerified": false,
+      "limit": "Host prerequisites inspection only. Does not show an original Windows Phone guest boot."
+    },
+    {
+      "id": 15304869725,
+      "name": "compiled-app",
+      "sizeBytes": 10414006,
+      "sha256": "f2e65d5399ab6b2281681fdfa366d28587668e5d5d77e88c29f7a668c9830a86",
+      "expiresAt": "2026-12-02T10:01:58Z",
+      "archiveHashIndependentlyVerified": true
+    }
+  ],
+  "limits": [
+    "Counts from distinct jobs and focused local runs overlap and must not be added as distinct tests.",
+    "The original emulator artifact only inspects Windows host prerequisites; no original guest was booted.",
+    "Browser, headless and emulator results are not physical-device or complete original-OS parity.",
+    "Segoe WP rasterization, original animation/tint/private brushes, Start chronology, locked-camera restrictions and retired services remain unverified or missing."
+  ]
+}
