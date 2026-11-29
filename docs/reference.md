@@ -34,6 +34,8 @@ The [Metro design evidence](metro-design.md) adds exact primary-source metrics, 
 
 ## Visual implementation principles
 
+The user's supplied *UI Design and Interaction Guide for Windows Phone 7*, July 2010 Version 2.0, was inspected on 29 November 2026. Its [provenance and printed/PDF page map](verification/metro-guide-interactions/reference.md) records the exact attachment hash and the application-bar, scroller, zoom and hardware-button contracts used in the next implementation pass. This is prerelease WP7 evidence; later WP8/WP8.1 behavior takes precedence where versions differ. The original PDF and its extracted text are not redistributed in this repository.
+
 Microsoft's Metro guidance emphasizes content, typography, negative space and consistent navigation. The original design templates include Segoe WP. [6][9] The app uses a dedicated Metro theme over FerroUI's WinUI control infrastructure. Square surfaces, monochrome icon geometry, large lightweight headings, neighboring pivot labels and bottom application commands should remain consistent across apps.
 
 Exact pixel parity requires comparison at the same logical resolution, font availability and scaling as original hardware. Screenshots, original device captures and measured interaction traces should be used before describing any surface as pixel-identical. The cited material establishes behavior; it does not establish an exhaustive metric table for every model and release.

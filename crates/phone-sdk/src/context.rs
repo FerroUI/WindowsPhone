@@ -26,6 +26,9 @@ impl AppContext {
     /// no caller should act on the retired navigation.
     /// The existing `navigate` helper reports errors through the phone status.
     pub fn try_navigate(&self, path: &str) -> Result<bool, String> {
+        if !self.session.can_navigate(&self.vm) {
+            return Ok(false);
+        }
         let epoch = self.vm.document_epoch();
         (|| {
             phone_domain::validate_app_path(path)?;
@@ -35,7 +38,7 @@ impl AppContext {
                 .ok_or("Application is not registered.")?;
             require_available(&app.manifest, &self.vm)?;
             let payload = app.launch_payload(path)?;
-            if self.vm.document_epoch() != epoch {
+            if self.vm.document_epoch() != epoch || !self.session.can_navigate(&self.vm) {
                 return Ok(false);
             }
             require_available(&app.manifest, &self.vm)?;
@@ -50,6 +53,7 @@ impl AppContext {
                 Ok::<_, String>(())
             })?;
             Ok(self.vm.document_epoch() == epoch
+                && self.session.can_navigate(&self.vm)
                 && require_available(&app.manifest, &self.vm).is_ok()
                 && registry
                     .for_route(&self.vm.route())
@@ -107,6 +111,18 @@ impl AppContext {
             .by_id(self.id)
             .ok_or("Application is not registered.")?;
         require_available(&app.manifest, &self.vm)?;
+        if matches!(
+            request,
+            HostRequest::StartCamera | HostRequest::CapturePhoto
+        ) && self
+            .session
+            .foreground_route(&self.vm)
+            .as_ref()
+            .and_then(|route| registry.for_route(route))
+            .is_none_or(|active| active.manifest.id != self.id)
+        {
+            return Err("Camera access requires the active application.".into());
+        }
         let required = capability(&request);
         if !app.manifest.capabilities.contains(&Capability::All)
             && !app.manifest.capabilities.contains(&required)

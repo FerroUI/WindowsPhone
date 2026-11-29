@@ -2,7 +2,7 @@
 //! The SDK supplies expansion state, so Back, navigation and app-bar input share
 //! one owner. Standalone bars retain their own expansion state when no host is
 //! connected, so overflow commands remain reachable in a control gallery too.
-use crate::{palette, Icon};
+use crate::{Icon, palette};
 use ferroui_base::interactivity::RoutingStrategies;
 use ferroui_base::layout::{HorizontalAlignment as H, Layoutable, VerticalAlignment as V};
 use ferroui_base::media::{TextTrimming, TextWrapping};
@@ -12,13 +12,21 @@ use ferroui_view::element::{Handler, PropEntry, PropValue};
 use ferroui_view::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
+mod gesture;
 mod layout;
+mod menu_item;
 mod presentation;
+pub use gesture::cancel_application_bar_gestures;
+pub use menu_item::{ApplicationBarMenuItem, app_bar_menu_item};
 pub use presentation::{ApplicationBar, ApplicationBarMode, ApplicationBarPresentation};
 
 #[cfg(test)]
 #[path = "application_bar/layout_tests.rs"]
 mod layout_tests;
+
+#[cfg(test)]
+#[path = "application_bar/gesture_tests.rs"]
+mod gesture_tests;
 
 /// Original ApplicationBar.MiniSize is 30 at the 480-pixel phone reference.
 /// A collapsed Panorama bar reserves this extent; expansion overlays content.
@@ -164,9 +172,19 @@ fn overflow_command(mut element: Element) -> Element {
             }
         });
         if let Some(label) = label {
+            let label = label.to_lowercase();
             control.classes = vec!["phone-flat".into()];
-            control.children = vec![rsx! {TextBlock {text:label,font_size:22.0,
-            text_wrapping:TextWrapping::Wrap}}];
+            control.props.retain(|entry| {
+                entry.property != AutomationProperties::name_property().as_property()
+            });
+            control.props.push(PropEntry {
+                property: AutomationProperties::name_property().as_property(),
+                value: PropValue::Value(Rc::new(Some(label.clone()))),
+            });
+            control.children = vec![
+                rsx! {TextBlock {text:label,font_size:22.0*crate::text_scale(),
+                text_wrapping:TextWrapping::Wrap}},
+            ];
         }
     }
     element
@@ -300,6 +318,9 @@ fn render_app_bar(
     border()
         .name("PhoneApplicationBar")
         .class("phone-app-bar")
+        // The bar owns drag arbitration; the shell must not reinterpret it
+        // as page navigation. Expanded menu ScrollViewers remain native.
+        .class("phone-native-input")
         .class(if minimized && !landscape {
             "minimized"
         } else {
@@ -321,7 +342,10 @@ fn render_app_bar(
         .width(width)
         // Commands supplied as dynamic components cannot be inspected above;
         // the bar observes their handled, bubbling click as a fallback.
-        .with(move |control| close_on_command(control.upcast_ref(), host.clone()))
+        .with(move |control| {
+            close_on_command(control.upcast_ref(), host.clone());
+            gesture::attach(control.upcast_ref(), host.clone());
+        })
         .child(body)
         .into()
 }
@@ -329,10 +353,10 @@ fn render_app_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ferroui_base::FerroLocator;
     use ferroui_base::interactivity::RoutedEventArgs;
     use ferroui_base::platform::IPlatformRenderInterface;
     use ferroui_base::reactive::IDisposable;
-    use ferroui_base::FerroLocator;
     use std::cell::Cell;
 
     fn render_scope() -> Rc<dyn IDisposable> {
@@ -349,7 +373,7 @@ mod tests {
         EXPANSION.with(|slot| slot.borrow_mut().take());
         let calls = Rc::new(Cell::new(0));
         let invoked = calls.clone();
-        let (control, owner) = overflow_command(action(Icon::Save, "save a copy", move || {
+        let (control, owner) = overflow_command(action(Icon::Save, "SAVE A COPY", move || {
             invoked.set(invoked.get() + 1);
         }))
         .mount_root();
@@ -357,6 +381,17 @@ mod tests {
         assert!(button.classes().contains("phone-flat"));
         assert_eq!(
             AutomationProperties::get_name(&button).as_deref(),
+            Some("save a copy")
+        );
+        assert_eq!(
+            button
+                .content()
+                .as_ref()
+                .and_then(Control::from_boxed)
+                .and_then(|content| content.cast::<TextBlock>())
+                .unwrap()
+                .text()
+                .as_deref(),
             Some("save a copy")
         );
         button.raise_event(&RoutedEventArgs::with_event(Button::click_event()));
@@ -536,11 +571,13 @@ mod tests {
         )
         .mount_root();
         assert!(control.classes().contains("collapsed"));
-        assert!(control
-            .get_logical_descendants()
-            .filter_map(|child| child.cast::<Button>())
-            .find(|button| button.has_name("AppBarAction-five"))
-            .is_none());
+        assert!(
+            control
+                .get_logical_descendants()
+                .filter_map(|child| child.cast::<Button>())
+                .find(|button| button.has_name("AppBarAction-five"))
+                .is_none()
+        );
         let more = control
             .find_descendant_of_type_where::<Button>(false, |button| button.has_name("AppBarMore"))
             .unwrap();

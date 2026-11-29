@@ -1,10 +1,13 @@
 use ferroui_view::prelude::*;
 use phone_domain::{AppId, Route};
+use phone_state::PhoneViewModel;
 use std::{
     cell::{Cell, RefCell},
     collections::BTreeMap,
     rc::Rc,
 };
+
+pub mod camera;
 
 #[derive(Clone)]
 pub struct Dialog {
@@ -12,6 +15,12 @@ pub struct Dialog {
     pub action_label: String,
     pub labels: Vec<String>,
     pub save: Rc<dyn Fn(Vec<String>)>,
+}
+
+struct RestrictedCameraOrigin {
+    epoch: u64,
+    route: Route,
+    menu: bool,
 }
 
 pub struct Session {
@@ -37,6 +46,13 @@ pub struct Session {
     pub notification_peek: Signal<bool>,
     pub switcher_open: Signal<bool>,
     pub locked: Signal<bool>,
+    /// Host visibility admission; pending foreground work cannot outlive hide.
+    pub host_visible: Signal<bool>,
+    /// Simulated phone display state. This never controls host power or authentication.
+    pub screen_off: Signal<bool>,
+    /// A registered Camera surface over the still-retained, locked application.
+    pub restricted_camera: Signal<bool>,
+    restricted_camera_origin: RefCell<Option<RestrictedCameraOrigin>>,
     pub dialog: Signal<Option<Dialog>>,
     pub fields: [Signal<String>; 6],
     pub form_error: Signal<String>,
@@ -75,6 +91,10 @@ impl Session {
             notification_peek: signal(false),
             switcher_open: signal(false),
             locked: signal(false),
+            host_visible: signal(true),
+            screen_off: signal(false),
+            restricted_camera: signal(false),
+            restricted_camera_origin: RefCell::new(None),
             dialog: signal(None),
             fields: std::array::from_fn(|_| signal(String::new())),
             form_error: signal(String::new()),
@@ -127,10 +147,80 @@ impl Session {
     }
 
     pub fn open_app(&self, vm: &phone_state::PhoneViewModel, app: AppId) {
+        if !self.can_navigate(vm) {
+            return;
+        }
         self.folder.set(None);
         self.edit_tile.set(None);
         self.switcher_open.set(false);
         vm.resume_app(app);
+    }
+
+    /// Ordinary navigation cannot release an in-app privacy lock or leave its
+    /// restricted foreground surface. Only the shell's explicit unlock does so.
+    pub fn can_navigate(&self, vm: &PhoneViewModel) -> bool {
+        self.host_visible.get_untracked()
+            && !self.screen_off.get_untracked()
+            && !self.locked.get_untracked()
+            && !self.restricted_camera.get_untracked()
+            && vm.route() != Route::Lock
+    }
+
+    pub fn begin_restricted_camera(&self, vm: &PhoneViewModel) {
+        *self.restricted_camera_origin.borrow_mut() = Some(RestrictedCameraOrigin {
+            epoch: vm.document_epoch(),
+            route: vm.route(),
+            menu: self.menu.get_untracked(),
+        });
+        batch(|| {
+            self.menu.set(false);
+            self.restricted_camera.set(true);
+        });
+    }
+
+    pub fn end_restricted_camera(&self, vm: &PhoneViewModel) {
+        let origin = self.restricted_camera_origin.borrow_mut().take();
+        batch(|| {
+            self.restricted_camera.set(false);
+            if let Some(origin) = origin {
+                self.menu.set(
+                    origin.epoch == vm.document_epoch()
+                        && origin.route == vm.route()
+                        && origin.menu,
+                );
+            }
+        });
+    }
+
+    pub fn restricted_camera_is_current(&self, vm: &PhoneViewModel) -> bool {
+        self.host_visible.get_untracked()
+            && self.restricted_camera.get_untracked()
+            && self.locked.get_untracked()
+            && !self.screen_off.get_untracked()
+            && self
+                .restricted_camera_origin
+                .borrow()
+                .as_ref()
+                .is_some_and(|origin| {
+                    origin.epoch == vm.document_epoch() && origin.route == vm.route()
+                })
+            && vm.data().installed.contains(&AppId::Camera)
+            && self
+                .registry
+                .for_route(&Route::App(AppId::Camera))
+                .is_some()
+    }
+
+    /// The covered route remains in the journal. Only this explicitly admitted
+    /// registered overlay can receive activation while that route is locked.
+    pub fn foreground_overlay(&self, vm: &PhoneViewModel) -> Option<Route> {
+        self.restricted_camera_is_current(vm)
+            .then_some(Route::App(AppId::Camera))
+    }
+
+    pub fn foreground_route(&self, vm: &PhoneViewModel) -> Option<Route> {
+        self.foreground_overlay(vm)
+            .or_else(|| self.can_navigate(vm).then(|| vm.route()))
     }
 
     pub fn state<T: Default + 'static>(&self) -> Rc<T> {

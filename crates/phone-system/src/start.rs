@@ -133,7 +133,12 @@ fn content_view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, mounted: Rc<Cell<bool>>
             }
         }
     }};
-    let mut layers = vec![scroll];
+    let mut layers = vec![phone_controls::scroll_indicators_scoped(
+        "Start",
+        vm.document_epoch(),
+        Some("StartScroll"),
+        scroll,
+    )];
     if ui.menu.get() && ui.edit_tile.get().is_some() {
         layers.push(menu::view(vm, ui));
     }

@@ -2,6 +2,8 @@
 
 This ranks concrete visual and interaction gaps after the Metro shell navigation pass. It is a source review, not an estimate of total parity. **No implementation or tests completing the gaps below were added in this pass.** Existing verification and exact source identities remain in the [release record](README.md).
 
+This is the historical review for that release. The later [guide interaction pass](../metro-guide-interactions/README.md) implements restricted Camera and other input contracts; its [remaining-work record](../metro-guide-interactions/remaining-parity-work.md) carries the current priorities.
+
 ## 1. Restricted camera access while locked
 
 **Actionable application behavior; host authentication remains separate.** The current lock is an in-app privacy and interaction state, not a PIN, biometric check or replacement for the host device's lock. Camera activation currently clears that state: both the [hardware camera handler](../../../crates/phone-system/src/lib.rs) and the [Action Center camera shortcut](../../../crates/phone-system/src/quick_settings.rs) set `locked` to false before navigation. The [Camera view](../../../crates/apps/phone-app-camera/src/lib.rs) ignores its `Session` argument and opens Photos unconditionally through its camera-roll command.

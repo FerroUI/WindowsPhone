@@ -1,6 +1,6 @@
 //! A single presentation contract for command paint and page reservation.
 use super::APP_BAR_MINIMIZED_HEIGHT;
-use crate::{ApplicationBarPlacement, APP_BAR_HEIGHT};
+use crate::{APP_BAR_HEIGHT, ApplicationBarPlacement};
 use ferroui_view::prelude::Element;
 
 /// The extent to which an application bar returns after its menu closes.
@@ -123,6 +123,16 @@ impl ApplicationBar {
 
     pub fn with_background_opacity(mut self, opacity: f64) -> Self {
         self.presentation = self.presentation.with_background_opacity(opacity);
+        self
+    }
+
+    /// Append native text commands with the original lowercase presentation.
+    /// Existing arbitrary secondary Elements retain their own content policy.
+    pub fn with_menu_items(
+        mut self,
+        items: impl IntoIterator<Item = super::ApplicationBarMenuItem>,
+    ) -> Self {
+        self.secondary.extend(items.into_iter().map(Element::from));
         self
     }
 

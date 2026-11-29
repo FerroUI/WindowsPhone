@@ -1623,6 +1623,7 @@ dependencies = [
  "ferroui-build",
  "ferroui-controls",
  "ferroui-dynamic-data",
+ "ferroui-headless",
  "ferroui-reactive",
  "ferroui-reactiveui",
  "ferroui-view",
@@ -1630,6 +1631,7 @@ dependencies = [
  "phone-domain",
  "phone-sdk",
  "phone-state",
+ "phone-system",
  "serde_json",
 ]
 

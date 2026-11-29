@@ -1,7 +1,9 @@
 //! The existing local/device sections are adaptations, not retired social feeds.
 use super::*;
 use ferroui_controls::TextBox;
-use phone_controls::{PanoramaPage, input, minimized_app_bar, panorama_pages};
+use phone_controls::{
+    ApplicationBarMenuItem, PanoramaPage, input, minimized_app_bar, panorama_pages,
+};
 use phone_sdk::common::{empty, panorama_page, row, title};
 
 mod contacts;
@@ -138,14 +140,18 @@ fn commands(vm: Rc<PhoneViewModel>, ui: Rc<Session>, mode: usize, minimized: boo
         phone_app_support::pim::contacts(vm, ui.clone(), None)
     };
     let all = ui.clone();
-    secondary.push(flat("show all contacts", move || {
-        close_search(&all_vm, &all);
-        all.state::<State>().search.set(None);
-        all.state::<State>().query.set(String::new());
-        all.pivot.set(0);
-        all.alphabet.set(false);
-        all.menu.set(false);
-    }));
+    secondary.push(
+        ApplicationBarMenuItem::new("show all contacts", move || {
+            close_search(&all_vm, &all);
+            all.state::<State>().search.set(None);
+            all.state::<State>().query.set(String::new());
+            all.pivot.set(0);
+            all.alphabet.set(false);
+            all.menu.set(false);
+        })
+        .with_id("PeopleShowAllContacts")
+        .into(),
+    );
     if minimized {
         minimized_app_bar(actions, ui.menu.get(), secondary)
     } else {

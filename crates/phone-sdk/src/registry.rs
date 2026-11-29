@@ -1,4 +1,4 @@
-use crate::{session::Session, AppLifecycle, AppManifest, AppRegistration};
+use crate::{AppLifecycle, AppManifest, AppRegistration, session::Session};
 use ferroui_view::prelude::Element;
 use phone_domain::{AppId, Route};
 use phone_state::PhoneViewModel;
@@ -8,7 +8,7 @@ mod events;
 mod reminders;
 mod search;
 pub use reminders::{
-    AppReminder, AppReminderSnapshot, ScopedAppReminder, MAX_APP_REMINDERS, MAX_PROVIDER_REMINDERS,
+    AppReminder, AppReminderSnapshot, MAX_APP_REMINDERS, MAX_PROVIDER_REMINDERS, ScopedAppReminder,
 };
 pub use search::LocalSearchResult;
 
@@ -82,8 +82,10 @@ impl AppRegistry {
         ) {
             return Err("This application is unavailable or disabled.".into());
         }
-        if self
-            .for_route(&vm.route())
+        if ui
+            .foreground_route(vm)
+            .as_ref()
+            .and_then(|route| self.for_route(route))
             .is_none_or(|active| active.manifest.id != id)
         {
             return Err("Navigate to the application before delivering activation data.".into());
@@ -182,6 +184,18 @@ impl AppRegistry {
                     "This application is not registered in this build.",
                 )
             })
+    }
+
+    /// Render only the shell-admitted registered foreground overlay. Its
+    /// underlying application and navigation journal stay mounted and unchanged.
+    pub fn foreground_overlay_view(
+        &self,
+        vm: Rc<PhoneViewModel>,
+        ui: Rc<Session>,
+    ) -> Option<Element> {
+        let route = ui.foreground_overlay(&vm)?;
+        let app = self.for_route(&route)?;
+        Some((app.render)(app.context(&vm, &ui)))
     }
     pub fn back(&self, vm: &Rc<PhoneViewModel>, ui: &Rc<Session>) -> bool {
         self.for_route(&vm.route())

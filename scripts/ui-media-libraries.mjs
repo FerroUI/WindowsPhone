@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Controlled collection workflows and actual playback of generated local silence.
 // No remote service, host file picker or device permission is used.
 export async function verifyMediaLibraries(ctx) {
-  const {page, check, state, snapshot, until, capture, clickName, clickLabel,
+  const {page, check, state, snapshot, until, capture, control, clickName, clickLabel,
     textPresent, isRoute, reload, edit} = ctx;
   const original = await state();
   const fixture = structuredClone(original);
@@ -33,6 +33,21 @@ export async function verifyMediaLibraries(ctx) {
     await isRoute({App: app});
   };
   const saved = async id => (await state()).app_data?.[id];
+  // Power state is intentionally transient and is not changed by importing
+  // a saved document. Restore it explicitly if an assertion interrupted the
+  // locked-player scenario, so later independent suites can still run.
+  const restoreUnlocked = async () => {
+    if ((await snapshot()).elements.some(element => element.name === 'PhoneScreenOff')) {
+      await page.evaluate('phoneApp.hardwareKey("power")');
+      await until(async () => !(await snapshot()).elements.some(element =>
+        element.name === 'PhoneScreenOff'), 'media fixture wakes for cleanup');
+    }
+    if ((await snapshot()).elements.some(element => element.name === 'PhoneVolumePanel'))
+      await clickLabel('Close volume controls');
+    if ((await snapshot()).elements.some(element => element.hit && element.automationName === 'Unlock'))
+      await clickLabel('Unlock');
+  };
+  let failure;
   await load(fixture);
   try {
     await check('volume mini player uses real host playback, source-bound transport and the current-player link', async () => {
@@ -69,7 +84,9 @@ export async function verifyMediaLibraries(ctx) {
         element.automationName==='queue · 2 items'), 'return link selects the real player pane and retains its queue');
       assert(!(await snapshot()).elements.some(element=>element.name==='PhoneVolumePanel'));
       await capture('volume-mini-player-return-to-player');
-      await clickName('HardwareStart'); await clickLabel('Power and lock'); await clickLabel('Volume up');
+      await clickName('HardwareStart'); await clickLabel('Power and lock');
+      await control(element=>element.name==='PhoneScreenOff','screen off after Power');
+      await clickLabel('Power and lock'); await clickLabel('Volume up');
       await textPresent('Library song A');
       assert(!(await snapshot()).elements.some(element=>element.name==='VolumeNowPlaying'),
         'locked playback metadata cannot navigate into an app');
@@ -77,7 +94,7 @@ export async function verifyMediaLibraries(ctx) {
       await until(async()=> (await snapshot()).elements.some(element=>
         element.name==='VolumeTransport-toggle'&&element.automationName==='Resume playback'), 'locked playback controls remain usable');
       await capture('volume-mini-player-locked');
-      await clickLabel('Power and lock');
+      await clickLabel('Close volume controls'); await clickLabel('Unlock');
       assert.deepEqual((await state()).tracks,fixture.tracks,'transport and navigation preserve the media library');
       await load(fixture);
     });
@@ -131,9 +148,15 @@ export async function verifyMediaLibraries(ctx) {
       assert.deepEqual((await state()).photos, roundtrip.photos, 'album deletion preserves all original photos');
       await capture('photos-after-album-delete');
     });
+  } catch (error) {
+    failure = error; throw error;
   } finally {
-    await load(original);
-    await page.evaluate(`(async()=>{const {deleteAsset}=await import('./phone-storage.js');
-      for(const key of ['media:library-test-a','media:library-test-b'])await deleteAsset(key);})()`);
+    const cleanup = [], restore = async action => { try { await action(); } catch (error) { cleanup.push(error); } };
+    await restore(restoreUnlocked);
+    await restore(() => load(original));
+    await restore(() => page.evaluate(`(async()=>{const {deleteAsset}=await import('./phone-storage.js');
+      for(const key of ['media:library-test-a','media:library-test-b'])await deleteAsset(key);})()`));
+    if (cleanup.length) throw new AggregateError(failure ? [failure, ...cleanup] : cleanup,
+      'media library fixture restoration failed');
   }
 }

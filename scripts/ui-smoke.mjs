@@ -37,6 +37,10 @@ import { verifyDisplayOrientation } from "./ui-display-orientation.mjs";
 import { verifyMetroProgress } from "./ui-metro-progress.mjs";
 import { verifyNotificationGroups } from "./ui-notification-groups.mjs";
 import { verifyApplicationBarOpacity } from "./ui-appbar-opacity.mjs";
+import { verifyApplicationBarGestures } from "./ui-appbar-gestures.mjs";
+import { verifyScrollIndicators } from "./ui-scroll-indicators.mjs";
+import { verifyPhotosGestures } from "./ui-photos-gestures.mjs";
+import { verifyHardwareCamera } from "./ui-hardware-camera.mjs";
 import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget } from "./ui-input-geometry.mjs";
 
 // Input goes through Chromium and FerroUI's retained native control tree.
@@ -45,10 +49,10 @@ import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget 
 const site = path.resolve(process.argv[2] || "artifacts/site");
 const output = path.resolve(process.argv[3] || "artifacts/ui-smoke");
 const started = Date.now();
-// The prior full suite took about 459 seconds. Retained Photos panes and both
-// handset orientations add five rendered interaction groups and their captures.
-// Reserve ten minutes for this workload without extending individual UI waits.
-const deadline = started + 600000;
+// The preceding main suite took 480 seconds. The guide pass adds eleven
+// rendered interaction groups, twenty-two captures and actual held-input/idle
+// intervals. Reserve twelve minutes without extending individual UI waits.
+const deadline = started + 720000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -67,7 +71,7 @@ const snapshot = async () => JSON.parse(await page.evaluate("phoneApp.inspectVie
 const state = async () => JSON.parse(await page.evaluate("phoneApp.exportData()"));
 const route = async () => JSON.parse(await page.evaluate("phoneApp.currentRoute()"));
 const healthy = () => {
-  assert(Date.now() < deadline, "UI verification exhausted the 10-minute suite budget");
+  assert(Date.now() < deadline, "UI verification exhausted the 12-minute suite budget");
   assert.equal(page.errors.length, 0, page.errors.join("\n"));
 };
 const button = element => /(?:Button|ToggleSwitch|CheckBox|PivotHeaderItem)$/.test(element.type);
@@ -196,7 +200,7 @@ async function ready() {
   await control(element => element.name === "HardwareStart", "hardware navigation");
 }
 
-async function capture(name, {picker} = {}) {
+async function capture(name, {picker, expectedScreenOff = false} = {}) {
   // A reference capture represents the settled page. Navigation motion has a
   // separate per-frame regression; do not accidentally archive a mid-turnstile
   // pose merely because a control became hittable before its entrance ended.
@@ -247,7 +251,25 @@ async function capture(name, {picker} = {}) {
   } else {
     assert(screens[0].hit, `${name}: phone surface missing from native hit testing`);
   }
-  assert(sampledColours > 40, `${name}: empty rendered surface (${sampledColours} colours)`);
+  if (expectedScreenOff) {
+    assert(!picker, `${name}: screen-off capture cannot also expect a picker`);
+    const covers = view.elements.filter(element => element.name === "PhoneScreenOff");
+    assert.equal(covers.length, 1, `${name}: expected one native screen-off cover`);
+    const cover = covers[0], aperture = screens[0].renderedBounds;
+    assert(cover.hit && cover.hitTestVisible && cover.opacity === 1,
+      `${name}: screen-off cover must own native input and be fully opaque`);
+    assert(boundsInside(aperture, cover.renderedBounds, 0.01),
+      `${name}: screen-off cover must cover the complete phone aperture`);
+    const sx = image.width / view.width, sy = image.height / view.height;
+    // Check every interior pixel. A tiny uncovered draft or navigation glyph
+    // must fail even though black is the intentional rendered result here.
+    for (let y = Math.ceil((aperture.y + 1) * sy); y < Math.floor((aperture.y + aperture.height - 1) * sy); y++)
+      for (let x = Math.ceil((aperture.x + 1) * sx); x < Math.floor((aperture.x + aperture.width - 1) * sx); x++)
+        assert(image.pixel(x, y).every(channel => channel <= 2),
+          `${name}: screen-off aperture contains visible content at ${x},${y}`);
+  } else {
+    assert(sampledColours > 40, `${name}: empty rendered surface (${sampledColours} colours)`);
+  }
   results.captures.push({ name, route: currentRoute, width: image.width, height: image.height, sampledColours });
   return image;
 }
@@ -694,8 +716,8 @@ try {
   // These modules restore isolated fixtures in finally. Collect their independent
   // failures in one opt-in run, while keeping every assertion a publication gate.
   const refinementFailures = [];
-  for (const verify of [verifySwitcher, verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
-    verifyAlarmRefinements, verifyMetroControls, verifyApplicationBarOpacity, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
+  for (const verify of [verifySwitcher, verifyHardwareCamera, verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
+    verifyAlarmRefinements, verifyMetroControls, verifyApplicationBarOpacity, verifyApplicationBarGestures, verifyScrollIndicators, verifyPhotosGestures, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
     verifyBrowserRefinements, verifyPimRefinements, verifyHostRefinements, verifySdkGames,
     verifyOfficeExpansion, verifyMediaLibraries, verifyConnectedApps, verifyMapsExpansion, verifyPlatformRefinements,
     verifyLiveTiles, verifyStartCustomization, verifyLockscreenDraft, verifyLiveFolder]) {

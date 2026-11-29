@@ -185,7 +185,13 @@ export async function verifyApplicationBarOpacity(ctx) {
       assert.deepEqual(named(await snapshot(), "PhotosZoomScroll").scrollOffset, offset,
         "Back dismisses commands without scrolling the photograph");
       await clickName("AppBarMore"); await clickLabel("zoom out"); await closed();
-      assert(!named(await snapshot(), "PhotosZoomScroll"), "the real zoom-out command returns to fitted viewing");
+      const fitted = await snapshot();
+      const fittedScroll = named(fitted, "PhotosZoomScroll");
+      const fittedContent = box(named(fitted, "PhotosZoomContent"));
+      assert(fittedScroll, "fitted viewing retains its native input and scrolling owner");
+      assert.deepEqual(fittedScroll.scrollOffset, { x: 0, y: 0 }, "the real zoom-out command restores the fitted origin");
+      assert(Math.abs(fittedContent.width - before.aperture.width) < 1 && Math.abs(fittedContent.height - before.aperture.height) < 1,
+        "the real zoom-out command restores fitted image geometry");
       sameBox(box(named(await snapshot(), "PhotosViewerImage")), before.aperture,
         "zoom and command dismissal keep the same content aperture");
       assert.deepEqual((await state()).photos, fixture.photos, "viewing commands preserve photo data");

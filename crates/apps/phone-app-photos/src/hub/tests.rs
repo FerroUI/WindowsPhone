@@ -12,7 +12,7 @@ use phone_domain::PhoneData;
 use phone_sdk::AppRegistry;
 use std::{cell::Cell, time::Duration};
 
-fn frame() {
+pub(crate) fn frame() {
     for _ in 0..6 {
         Dispatcher::ui_thread().run_jobs(None);
         FerroHeadlessPlatform::force_render_timer_tick(1);
@@ -172,7 +172,7 @@ impl Drop for Mounted {
     }
 }
 
-fn run(test: impl Fn() + Send + 'static) {
+pub(crate) fn run(test: impl Fn() + Send + 'static) {
     static ASSEMBLY: FerroTestAssembly = FerroTestAssembly {
         name: "phone-app-photos.hub",
         test_application: None,

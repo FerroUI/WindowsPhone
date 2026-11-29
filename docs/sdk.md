@@ -294,6 +294,31 @@ The optional **SDK counter** demonstrates all three background choices, Default/
 
 ## Lifecycle and input hooks
 
+### Native application-bar gestures and menu text
+
+Collapsed portrait Default and Minimized bars accept an upward touch/pen stroke through the existing expansion owner. Native taps still invoke their command. Once movement owns a stroke, rejecting or cancelling it cannot activate the underlying button; the expanded native menu retains its own scrolling. The shell retires pending bar input on route, coverage, host and display transitions through `cancel_application_bar_gestures()`. Custom hosts should call the same hook when obscuring a retained page. Landscape continues to use its ellipsis.
+
+Use `ApplicationBarMenuItem` for text-menu commands whose labels should follow the original lowercase contract:
+
+```rust
+let bar = ApplicationBar::new(primary_commands, ui.menu.get(), Vec::new())
+    .with_menu_items(vec![
+        ApplicationBarMenuItem::new("Show All Contacts", show_all)
+            .with_id("ShowAllContacts")
+            .with_enabled(has_contacts),
+    ]);
+```
+
+The typed item lowercases visible and accessible text while retaining the callback, enabled state and optional native name. SDK-generated overflow follows the same rule. Existing `Element` menu content remains compatible and is not recursively rewritten. See the [guide source and version boundaries](verification/metro-guide-interactions/reference.md#application-bar) for later Windows Phone support for scrollable menus and the chosen reveal thresholds.
+
+### Foreground admission and restricted Camera
+
+`Session::host_visible`, `screen_off`, `locked` and `restricted_camera` describe transient shell admission. They are not persisted phone settings or host authentication. `Session::can_navigate(vm)` admits ordinary navigation only while the host is visible and the ordinary foreground is available. `AppContext::try_navigate` revalidates that admission, the document and provider after callback boundaries; hosts should launch registered apps through the composition facade instead of mutating the view-model route to bypass this policy.
+
+Restricted Camera is the registered foreground overlay above a retained covered route. `Session::foreground_route(vm)` is authoritative for foreground requests; `vm.route()` continues to identify the covered app. The overlay saves its own origin and isolates its application-bar expansion from the covered page. Leaving it restores covered menu state only for the same document and route. Ordinary app activation, gallery access and recent-app navigation cannot release the lock. Only the shell's explicit unlock does so.
+
+`session::camera::CameraCommand::{Start, Capture, Stop}` supplies the strict typed activation payload used between the shell and the registered Camera provider. Camera owns provider requests; the system crate does not depend on its application crate. Queued activations and held-button input expire on hide/close. Camera providers must still reject late sensor or asset-save results after their own operation generation retires. A valid UI command is not proof of physical sensor availability.
+
 ### Page orientation and command placement
 
 Registrations default to `PageOrientations::Portrait`. Use

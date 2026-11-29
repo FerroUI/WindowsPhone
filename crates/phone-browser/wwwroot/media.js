@@ -4,7 +4,7 @@ import {chooseFiles} from './file-picker.js';
 import {publicHttpsUrl} from './http-tasks.js';
 export {chooseFiles} from './file-picker.js';
 let runtime,report;
-let audio=new Audio();let mediaSource='',mediaTitle='';let video=null;let activePlayer=audio;let stream=null;let cameraGeneration=0;
+let audio=new Audio();let mediaSource='',mediaTitle='';let video=null;let activePlayer=audio;let stream=null;let cameraGeneration=0;let cameraAdmission=null;let cameraAdmitted=false;let photoPending=false;
 let playbackGeneration=0,playerGeneration=0,mediaArtist='',session;
 const urls=new Map();
 export function attachMedia(api,notice){runtime=api;report=notice;session?.dispose();session=createMediaSession({session:navigator.mediaSession,Metadata:globalThis.MediaMetadata,control:mediaControl,report:notice});}
@@ -37,10 +37,13 @@ async function reducePhoto(file){
     return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));
   }finally{bitmap.close();}
 }
-async function savePhoto(blob,name){
-  const bytes=await blob.arrayBuffer();const key=`media:${crypto.randomUUID()}`;
+async function savePhoto(blob,name,current=()=>true,owner=runtime){
+  if(!current())return;
+  const bytes=await blob.arrayBuffer();if(!current())return;
+  const key=`media:${crypto.randomUUID()}`;
   await putAssets([{key,name,mime:blob.type||'image/jpeg',kind:'image',bytes}]);
-  runtime.photoImported(name,key);return key;
+  if(!current()){await deleteAsset(key);return;}
+  owner.photoImported(name,key);return key;
 }
 export async function importPhotos(){
   for(const file of await chooseFiles('image/*',true)){const photo=await reducePhoto(file);if(photo)await savePhoto(photo,file.name);}
@@ -124,20 +127,46 @@ export async function mediaControl(action){
   else if(action==='forward')player.currentTime=Math.max(0,Math.min(Number.isFinite(player.duration)?player.duration:Infinity,player.currentTime+10));
   else if(action==='rewind')player.currentTime=Math.max(0,player.currentTime-10);
 }
-export async function startCamera(surface){
+export async function startCamera(surface,prepare){
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera access is unavailable in this browser.');
   stopCamera();const generation=++cameraGeneration;
-  report('Allow camera access to see the viewfinder.');
-  const captured=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600}},audio:false});
-  if(generation!==cameraGeneration){captured.getTracks().forEach(track=>track.stop());return;}
-  stream=captured;const preview=document.createElement('video');preview.autoplay=true;preview.playsInline=true;preview.muted=true;preview.srcObject=stream;surface.replaceChildren(preview);await preview.play();
+  const admission=new AbortController(),owner=runtime;cameraAdmission=admission;
+  const current=()=>generation===cameraGeneration&&owner===runtime&&!admission.signal.aborted;
+  try{
+    // Hardware activation can arrive while the native Camera page is still
+    // being constructed. Do not acquire a sensor before its viewfinder is
+    // arranged, or surface reconciliation would correctly retire that stream.
+    // The host's deferred readiness check also avoids re-entering WASM render.
+    if(prepare)await prepare(admission.signal);
+    if(!current())return;
+    cameraAdmitted=true;
+    report('Allow camera access to see the viewfinder.');
+    if(!current())return;
+    const captured=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1600}},audio:false});
+    if(!current()){captured.getTracks().forEach(track=>track.stop());return;}
+    stream=captured;const preview=document.createElement('video');preview.autoplay=true;preview.playsInline=true;preview.muted=true;preview.srcObject=stream;surface.replaceChildren(preview);await preview.play();
+  }catch(error){
+    if(current()){stopCamera();throw error;}
+  }finally{
+    if(cameraAdmission===admission)cameraAdmission=null;
+  }
 }
-export function stopCamera(){cameraGeneration++;stream?.getTracks().forEach(track=>track.stop());stream=null;const surface=document.getElementById('camera-surface');if(surface)surface.replaceChildren();}
-export async function capturePhoto(surface){
-  if(!stream){await startCamera(surface);return;}
+export const cameraIsAdmitted=()=>cameraAdmitted;
+export function stopCamera(){cameraGeneration++;cameraAdmitted=false;cameraAdmission?.abort();cameraAdmission=null;photoPending=false;stream?.getTracks().forEach(track=>track.stop());stream=null;const surface=document.getElementById('camera-surface');if(surface)surface.replaceChildren();}
+export async function capturePhoto(surface,prepare){
+  if(!stream){await startCamera(surface,prepare);return;}
+  if(photoPending)throw new Error('A photo is still being captured or saved.');
   const preview=surface.querySelector('video');if(!preview?.videoWidth)throw new Error('Wait for the camera preview, then take a photo.');
-  const canvas=document.createElement('canvas');canvas.width=preview.videoWidth;canvas.height=preview.videoHeight;canvas.getContext('2d').drawImage(preview,0,0);
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));if(!blob)throw new Error('The photo could not be captured.');
-  await savePhoto(blob,`Photo ${new Date().toISOString().replaceAll(':','-')}.jpg`);report('Photo saved to camera roll.');
+  const generation=cameraGeneration,owner=runtime,source=stream;
+  const current=()=>generation===cameraGeneration&&owner===runtime&&source===stream;
+  photoPending=true;
+  try{
+    const canvas=document.createElement('canvas');canvas.width=preview.videoWidth;canvas.height=preview.videoHeight;canvas.getContext('2d').drawImage(preview,0,0);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.92));
+    if(!current())return;
+    if(!blob)throw new Error('The photo could not be captured.');
+    const key=await savePhoto(blob,`Photo ${new Date().toISOString().replaceAll(':','-')}.jpg`,current,owner);
+    if(key&&current())report('Photo saved to camera roll.');
+  }finally{if(generation===cameraGeneration)photoPending=false;}
 }
 export function updateVolume(volume){audio.volume=Math.min(1,Math.max(0,volume/30));if(video)video.volume=audio.volume;}

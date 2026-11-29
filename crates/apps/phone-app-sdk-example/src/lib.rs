@@ -99,10 +99,10 @@ fn view(cx: AppContext) -> Element {
         })],
         cx.session.menu.get(),
         vec![
-            flat("opaque bar", move || opaque.set(1.0)),
-            flat("translucent bar", move || translucent.set(0.5)),
-            flat("transparent bar", move || transparent.set(0.0)),
-            flat(
+            app_bar_menu_item("Opaque bar", move || opaque.set(1.0)),
+            app_bar_menu_item("Translucent bar", move || translucent.set(0.5)),
+            app_bar_menu_item("Transparent bar", move || transparent.set(0.0)),
+            app_bar_menu_item(
                 if mode == ApplicationBarMode::Minimized {
                     "show icon bar"
                 } else {

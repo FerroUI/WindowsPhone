@@ -4,7 +4,7 @@ use ferroui_base::layout::{HorizontalAlignment as H, Orientation};
 use ferroui_base::media::{FontWeight, TextWrapping};
 use ferroui_view::prelude::*;
 use phone_controls::icon;
-use phone_domain::{AppId, PhoneData, Route};
+use phone_domain::{AppId, PhoneData};
 use phone_state::PhoneViewModel;
 use std::rc::Rc;
 
@@ -96,7 +96,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             StackPanel{orientation:Orientation::Horizontal,spacing:16.0,margin:(0.0,20.0,0.0,0.0),for item in status{{item}}}
         }
         Button{Grid.row:3,class:"phone-flat",automation_properties_name:"Unlock",horizontal_alignment:H::Stretch,horizontal_content_alignment:H::Center,
-            on_click:move |_|{unlock.locked.set(false);if unlock_vm.route()==Route::Lock{unlock_vm.back();}},
+            on_click:move |_|crate::hardware_input::unlock(&unlock_vm,&unlock),
             TextBlock{text:"swipe up to unlock",font_size:14.0,foreground:"White"}
         }
     }}

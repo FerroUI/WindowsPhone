@@ -1,0 +1,74 @@
+{
+  "stage": "local pre-publication validation",
+  "base_commit": "9f0c2adecd9b9c9cfc5a18de51ece879c6f9153b",
+  "branch": "codex/metro-guide-interactions",
+  "rust": {
+    "command": "cargo test --locked --no-fail-fast -p phone-controls -p phone-sdk -p phone-system -p phone-app-camera -p phone-app-photos -p phone-app-people -p phone-app-onenote -p phone-app-sdk-example --lib -- --nocapture --test-threads=1",
+    "packages": [
+      {
+        "package": "phone-app-camera",
+        "passed": 4,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-app-onenote",
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-app-people",
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-app-photos",
+        "passed": 13,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-app-sdk-example",
+        "passed": 0,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-controls",
+        "passed": 70,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-sdk",
+        "passed": 52,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "package": "phone-system",
+        "passed": 99,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "passed": 247,
+    "failed": 0,
+    "ignored": 0,
+    "log_sha256": "829be5d2a3431b4e7aef05e91ede2bccaaa9f959ed629611523dfe63802326fd"
+  },
+  "javascript": {
+    "command": "node --test scripts/*.test.mjs",
+    "passed": 92,
+    "failed": 0,
+    "log_sha256": "d7f42eca984a2001274c55d3b73afb354f757ec7ba9fed4a99edc22690fd3c3b"
+  },
+  "limits": [
+    "Checks ran in the local checkout; final candidate CI binds results to the published source commit.",
+    "Rust formatting and documentation followed the local run.",
+    "Native headless input is not an original-device measurement.",
+    "Rendered Chromium and platform jobs are recorded separately after completion."
+  ]
+}

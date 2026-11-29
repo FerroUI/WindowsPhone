@@ -3,8 +3,7 @@ use ferroui_base::input::HoldingState;
 use ferroui_base::layout::{HorizontalAlignment as H, VerticalAlignment as V};
 use ferroui_base::media::FontWeight;
 use ferroui_view::prelude::*;
-use phone_controls::{icon, Icon};
-use phone_domain::Route;
+use phone_controls::{Icon, icon};
 use phone_state::PhoneViewModel;
 use std::rc::Rc;
 
@@ -77,7 +76,9 @@ pub fn bar(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
     let home = vm.clone();
     let search = vm.clone();
     let hold = ui.clone();
+    let hold_vm = vm.clone();
     let context = ui.clone();
+    let context_vm = vm.clone();
     let alarm = ui
         .state::<phone_alarm_service::AlarmState>()
         .active
@@ -92,13 +93,13 @@ pub fn bar(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
         height:if side {f64::NAN} else {54.0},width:if side {54.0} else {f64::NAN},
         Button{name:"HardwareBack",Grid.row:if side && !left {2} else {0},class:"phone-flat",automation_properties_name:"Back",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
             on_click:move |_|crate::back(&back),
-            on_holding:move |e|if e.holding_state()==HoldingState::Started && hold.state::<phone_alarm_service::AlarmState>().active.get_untracked().is_none(){hold.switcher_open.set(true);e.set_handled(true);},
-            on_context_requested:move |e|{if context.state::<phone_alarm_service::AlarmState>().active.get_untracked().is_none(){context.switcher_open.set(true);}e.set_handled(true);},
+            on_holding:move |e|if e.holding_state()==HoldingState::Started && crate::hardware_input::can_navigate(&hold_vm,&hold){hold.switcher_open.set(true);e.set_handled(true);},
+            on_context_requested:move |e|{if crate::hardware_input::can_navigate(&context_vm,&context){context.switcher_open.set(true);}e.set_handled(true);},
             {icon(Icon::Back,23.0,"White")}},
         Button{name:"HardwareStart",Grid.column:if side {0} else {1},Grid.row:if side {1} else {0},class:"phone-flat",automation_properties_name:"Start",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
             is_enabled:!alarm,on_click:move |_|crate::home(&home),{icon(Icon::Windows,25.0,"White")}},
         Button{name:"HardwareSearch",Grid.column:if side {0} else {2},Grid.row:if side && left {2} else {0},class:"phone-flat",automation_properties_name:"Search",horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,
-            is_enabled:!alarm,on_click:move |_|search.navigate(Route::Search),{icon(Icon::Search,22.0,"White")}}
+            is_enabled:!alarm,on_click:move |_|crate::search(&search),{icon(Icon::Search,22.0,"White")}}
     }}
 }
 pub fn lock(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
