@@ -1,7 +1,14 @@
 mod native;
+mod search;
 mod sticky;
+#[cfg(test)]
+mod tests;
+
 pub(crate) use native::{
     dismiss as dismiss_native, has_overlay as has_native_overlay, reset as reset_native,
+};
+pub(crate) use search::{
+    dismiss as dismiss_search, is_active as search_active, reset as reset_search,
 };
 
 pub(crate) use sticky::AppListState;
@@ -11,9 +18,9 @@ use ferroui_base::layout::{HorizontalAlignment as H, VerticalAlignment as V};
 use ferroui_base::media::FontWeight;
 use ferroui_controls::primitives::ScrollBarVisibility;
 use ferroui_view::prelude::*;
-use phone_controls::{icon, Icon};
+use phone_controls::icon;
 use phone_state::PhoneViewModel;
-use std::{collections::BTreeMap, rc::Rc};
+use std::{cell::Cell, collections::BTreeMap, rc::Rc};
 
 pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
     view_with_refresh(vm, ui, true)
@@ -32,7 +39,21 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
     {
         return native::view(vm, ui, refresh_on_load);
     }
-    let query = ui.query.get();
+    let searching = search::is_active(&ui);
+    let mode = if searching {
+        "shared-app-search"
+    } else {
+        "shared-app-catalog"
+    };
+    rsx! {Border {key:mode,{rerender(move || shared_content(vm.clone(),ui.clone(),searching))}}}
+}
+
+fn shared_content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> Element {
+    let query = if searching {
+        ui.query.get()
+    } else {
+        String::new()
+    };
     let normalized = query.trim().to_lowercase();
     let installed = vm.data().installed.clone();
     let apps = ui.app_manifests().into_iter().filter(|app| {
@@ -58,7 +79,7 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
             .push(app);
     }
     ui.state::<crate::app_list::AppListState>().prepare(format!(
-        "{normalized}:{:?}",
+        "{searching}:{normalized}:{:?}",
         groups
             .iter()
             .map(|(key, value)| (key, value.iter().map(|app| app.id).collect::<Vec<_>>()))
@@ -68,7 +89,7 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
     for (letter, mut apps) in groups.clone() {
         apps.sort_by_key(|a| a.title.to_lowercase());
         let alphabet = ui.clone();
-        if normalized.is_empty() {
+        if !searching {
             rows.push(rsx!{Button{name:format!("AppGroup-{letter}"),class:"phone-flat",width:42.0,height:sticky::HEADER_HEIGHT,horizontal_alignment:H::Left,margin:(0.0,10.0,0.0,8.0),automation_properties_name:format!("Jump to letter {letter}"),on_click:move |_|alphabet.alphabet.set(true),
             Border{width:32.0,height:32.0,border_brush:common::accent(&vm).as_str(),border_thickness:2.0,
                 TextBlock{text:letter.to_string(),font_size:23.0,foreground:common::accent(&vm).as_str(),horizontal_alignment:H::Center,vertical_alignment:V::Center}}
@@ -93,30 +114,33 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
     if groups.is_empty() {
         rows.push(common::empty("no results", "Try a different app name."));
     }
-    let scroll_node = ui.app_scroll;
-    let clear = ui.clone();
-    let home = vm.clone();
+    let scroll_node = if searching {
+        ui.state::<search::State>().scroll
+    } else {
+        ui.app_scroll
+    };
+    let scroll_key = if searching { "apps-search" } else { "apps" };
+    let initial_offset = use_hook(|| ui.scrolls.borrow().get(scroll_key).copied().unwrap_or(0.0));
+    let loaded = use_hook(|| Rc::new(Cell::new(false)));
+    let observed_loaded = loaded.clone();
     let remember = ui.clone();
     let restore = ui.clone();
-    let header = rsx! {Grid{column_definitions:"48,*,40",margin:(10.0,12.0,14.0,8.0),
-        Button{class:"phone-flat",automation_properties_name:"Back to Start",on_click:move |_|home.home(),{icon(Icon::Back,23.0,&common::fg(&vm))}},
-        TextBox{Grid.column:1,name:"AppSearch",class:"phone-input",text:ui.query.two_way(),placeholder_text:"search",automation_properties_name:"Search apps",font_size:21.0,min_height:43.0,
-            on_text_changed:move|_|if let Some(scroll)=scroll_node.get_untracked(){scroll.set_offset(ferroui_base::Vector::default());}},
-        Button{Grid.column:2,class:"phone-flat",automation_properties_name:"Clear app search",on_click:move |_|clear.query.set(String::new()),{icon(Icon::Close,17.0,&common::fg(&vm))}}
-    }};
-    let scroll = rsx! {ScrollViewer{Grid.row:1,name:"AppsScroll",key:"apps-scroll",node_ref:scroll_node,horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,vertical_scroll_bar_visibility:ScrollBarVisibility::Hidden,
+    let header = search::header(vm.clone(), ui.clone());
+    let scroll = rsx! {ScrollViewer{Grid.row:1,name:"AppsScroll",key:scroll_key,node_ref:scroll_node,horizontal_scroll_bar_visibility:ScrollBarVisibility::Disabled,vertical_scroll_bar_visibility:ScrollBarVisibility::Hidden,
         on_scroll_changed:move |event|if let Some(scroll)=event.source().and_then(|s|s.cast::<ScrollViewer>()){
-            remember.scrolls.borrow_mut().insert("apps".into(),scroll.offset().y);
+            if observed_loaded.get() {remember.scrolls.borrow_mut().insert(scroll_key.into(),scroll.offset().y);}
             remember.state::<crate::app_list::AppListState>().update(&scroll,event.extent_delta().y!=0.0||event.viewport_delta()!=ferroui_base::Vector::default());
         },
         on_loaded:move |event|if let Some(scroll)=event.source().and_then(|s|s.cast::<ScrollViewer>()){
-            let offset=restore.scrolls.borrow().get("apps").copied().unwrap_or(0.0);scroll.set_offset(ferroui_base::Vector::new(0.0,offset));
+            loaded.set(true);
+            scroll.set_offset(ferroui_base::Vector::new(0.0,initial_offset));
+            restore.scrolls.borrow_mut().insert(scroll_key.into(),scroll.offset().y);
             restore.state::<crate::app_list::AppListState>().update(&scroll,true);
         },
         StackPanel{spacing:0.0,margin:(14.0,0.0,12.0,24.0),for row in rows{{row}}}
     }};
     let mut overlays = Vec::<Element>::new();
-    if normalized.is_empty() {
+    if !searching {
         if let Some(letter) = ui.state::<crate::app_list::AppListState>().letter.get() {
             let alphabet = ui.clone();
             overlays.push(rsx!{Grid{Grid.row:1,clip_to_bounds:true,
@@ -132,7 +156,7 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
             }});
         }
     }
-    if ui.alphabet.get() {
+    if !searching && ui.alphabet.get() {
         let cell = ((crate::shell::phone_size(&vm).0 - 40.0) / 4.0 - 10.0).max(44.0);
         let mut cells = Vec::<Element>::new();
         for letter in "#abcdefghijklmnopqrstuvwxyz".chars() {
@@ -149,7 +173,7 @@ fn view_with_refresh(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: b
         }};
         overlays.push(rsx!{Border{Grid.row_span:2,background:common::bg(&vm).as_str(),{common::scroll(alphabet)}}});
     }
-    rsx! {Grid{row_definitions:"Auto,*",{header}{scroll}for overlay in overlays{{overlay}}}}
+    rsx! {Grid{name:"AppsRoot",row_definitions:"Auto,*",{header}{scroll}for overlay in overlays{{overlay}}}}
 }
 
 fn app_square(app: &phone_sdk::AppManifest, accent: &str) -> Element {

@@ -30,6 +30,30 @@ fn extension(id: &str, path: &str) -> Route {
 }
 
 #[test]
+fn start_preview_is_unique_bounded_and_never_captures_covered_content() {
+    let cache = PreviewCache::default();
+    cache.presented(&Route::Start, false, false);
+    assert!(cache.start_candidate(&Route::Apps, false));
+    assert!(cache.start_candidate(&Route::Start, true));
+    assert!(!cache.start_candidate(&Route::Start, false));
+    for (obscured, switcher) in [(true, false), (true, true), (false, true)] {
+        cache.presented(&Route::Start, obscured, switcher);
+        assert!(!cache.start_candidate(&Route::Start, true));
+    }
+    cache.presented(&Route::Lock, false, false);
+    assert!(!cache.start_candidate(&Route::Start, false));
+    *cache.start.borrow_mut() = Some(preview());
+    cache.record(RecentApp::Builtin(AppId::Settings), preview());
+    cache.remove(&RecentApp::Builtin(AppId::Settings));
+    assert!(cache.start().is_some(), "closing an app cannot close Start");
+    cache.clear();
+    assert!(
+        cache.start().is_none(),
+        "document replacement releases the Start bitmap"
+    );
+}
+
+#[test]
 fn extension_previews_share_the_builtin_departure_and_privacy_contract() {
     let cache = PreviewCache::default();
     for (route, identity) in [

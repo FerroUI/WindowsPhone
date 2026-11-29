@@ -43,7 +43,8 @@ pub mod prelude {
     pub use ferroui_view::prelude::*;
     pub use phone_controls::{
         action, activity_progress, app_bar, flat, input, minimized_app_bar, panorama_pages, pivot,
-        pivot_pages, progress, Icon, PanoramaPage, PivotPage,
+        pivot_pages, progress, ApplicationBar, ApplicationBarMode, ApplicationBarPresentation,
+        Icon, PanoramaPage, PivotPage,
     };
     pub use phone_domain::{AppId, Route};
     pub use phone_state::PhoneViewModel;

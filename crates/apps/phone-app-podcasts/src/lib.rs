@@ -35,4 +35,16 @@ pub fn registration() -> AppRegistration {
         }
     })
     .with_media_event(commands::media_event)
+    .with_playback_link(|cx, track| {
+        commands::load(&cx)
+            .ok()?
+            .shows
+            .iter()
+            .any(|show| {
+                show.episodes
+                    .iter()
+                    .any(|episode| episode.source == track.source)
+            })
+            .then(|| "now-playing".into())
+    })
 }

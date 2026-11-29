@@ -5,9 +5,9 @@ mod hub;
 mod photo_grid;
 use ferroui_base::layout::HorizontalAlignment as H;
 use ferroui_view::prelude::*;
-use phone_controls::{Icon, action, app_bar, flat};
+use phone_controls::{ApplicationBar, Icon, action, flat};
 use phone_domain::{Action, Photo};
-use phone_sdk::{common::content_page, images, session::Session};
+use phone_sdk::{common::content_page_with_app_bar, images, session::Session};
 use phone_state::{HostRequest, PhoneViewModel};
 use std::rc::Rc;
 
@@ -116,11 +116,11 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
             close.menu.set(false);
         }));
     }
-    content_page(
+    content_page_with_app_bar(
         rsx! {Grid{name:"PhotosViewer",row_definitions:"Auto,*",{navigation}
             Border{Grid.row:1,{picture}}
         }},
-        app_bar(
+        ApplicationBar::new(
             vec![
                 action(
                     Icon::Heart,
@@ -142,7 +142,8 @@ fn viewer(vm: Rc<PhoneViewModel>, ui: Rc<Session>, photo: Photo) -> Element {
             ],
             ui.menu.get(),
             secondary,
-        ),
+        )
+        .with_background_opacity(0.5),
     )
 }
 

@@ -14,17 +14,29 @@ const DEVICE_APP: &str = "org.ferroui.device";
 const HEADER_HEIGHT: f64 = 56.0;
 struct State {
     selected: Signal<Option<DeviceApplication>>,
-    list: NodeRef<ListBox>,
-    groups: Rc<GroupedListState>,
+    catalog: ListMemory,
+    search: ListMemory,
     query: RefCell<String>,
 }
 impl Default for State {
     fn default() -> Self {
         Self {
             selected: signal(None),
+            catalog: ListMemory::default(),
+            search: ListMemory::default(),
+            query: RefCell::new(String::new()),
+        }
+    }
+}
+struct ListMemory {
+    list: NodeRef<ListBox>,
+    groups: Rc<GroupedListState>,
+}
+impl Default for ListMemory {
+    fn default() -> Self {
+        Self {
             list: NodeRef::new(),
             groups: GroupedListState::new(HEADER_HEIGHT),
-            query: RefCell::new(String::new()),
         }
     }
 }
@@ -54,6 +66,7 @@ fn rows(
     shared: Vec<(String, String)>,
     devices: Vec<DeviceApplication>,
     query: &str,
+    searching: bool,
 ) -> (Vec<Row>, BTreeMap<char, usize>) {
     let query = query.trim().to_lowercase();
     let mut groups: BTreeMap<char, Vec<Row>> = BTreeMap::new();
@@ -62,9 +75,12 @@ fn rows(
         .map(|(id, title)| Row::Shared { id, title })
         .chain(devices.into_iter().map(Row::Device))
     {
-        if !item.title().to_lowercase().contains(&query)
-            && !item.key().to_lowercase().contains(&query)
-        {
+        // Shared identities use a common phone.* namespace: matching that
+        // implementation detail would make "Phone" return every built-in.
+        // Native package lookup remains available for observed device apps.
+        let device_identity =
+            matches!(&item, Row::Device(_)) && item.key().to_lowercase().contains(&query);
+        if !item.title().to_lowercase().contains(&query) && !device_identity {
             continue;
         }
         let letter = item
@@ -80,7 +96,7 @@ fn rows(
     let mut indices = BTreeMap::new();
     for (letter, mut items) in groups {
         indices.insert(letter, result.len());
-        if query.is_empty() {
+        if !searching {
             result.push(Row::Header(letter));
         }
         items.sort_by_cached_key(|item| (item.title().to_lowercase(), item.key().to_owned()));
@@ -104,12 +120,46 @@ pub(crate) fn reset(ui: &Session) {
     let state = ui.state::<State>();
     state.selected.set(None);
     state.query.borrow_mut().clear();
-    state.groups.set_groups(Vec::new());
-    state.groups.reset();
+    for memory in [&state.catalog, &state.search] {
+        memory.groups.set_groups(Vec::new());
+        memory.groups.reset();
+    }
 }
 pub(super) fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: bool) -> Element {
+    let searching = super::search::is_active(&ui);
+    let load = vm.clone();
+    let mode = if searching {
+        "native-app-search"
+    } else {
+        "native-app-catalog"
+    };
+    // The mode key owns separate source/template hooks. Native catalog anchors
+    // survive search; its recycling state never observes filtered rows.
+    rsx! {Grid {name:"NativeAllAppsRoot",on_loaded:move |_|if refresh_on_load {
+        load.request(HostRequest::Platform{request:PlatformRequest::ListApplications});
+    },
+        Border {key:mode,{rerender(move || content(vm.clone(),ui.clone(),searching))}}
+    }}
+}
+
+pub(super) fn reset_search(ui: &Session) {
     let state = ui.state::<State>();
-    let query = ui.query.get();
+    state.query.borrow_mut().clear();
+    state.search.groups.reset();
+}
+
+fn content(vm: Rc<PhoneViewModel>, ui: Rc<Session>, searching: bool) -> Element {
+    let state = ui.state::<State>();
+    let query = if searching {
+        ui.query.get()
+    } else {
+        String::new()
+    };
+    let memory = if searching {
+        &state.search
+    } else {
+        &state.catalog
+    };
     let installed = vm.data().installed.clone();
     let shared = ui
         .app_manifests()
@@ -123,9 +173,9 @@ pub(super) fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: boo
         })
         .map(|app| (app.id.into(), app.title.into()))
         .collect();
-    let (rows, groups) = rows(shared, vm.device_applications(), &query);
+    let (rows, groups) = rows(shared, vm.device_applications(), &query, searching);
     let normalized_query = query.trim().to_lowercase();
-    state.groups.set_groups(if normalized_query.is_empty() {
+    memory.groups.set_groups(if !searching {
         groups
             .iter()
             .map(|(key, index)| ListGroup::new(key.to_string(), *index))
@@ -133,9 +183,9 @@ pub(super) fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: boo
     } else {
         Vec::new()
     });
-    if *state.query.borrow() != normalized_query {
+    if searching && *state.query.borrow() != normalized_query {
         *state.query.borrow_mut() = normalized_query;
-        state.groups.reset();
+        state.search.groups.reset();
         ui.alphabet.set(false);
     }
     let count = rows
@@ -185,37 +235,30 @@ pub(super) fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>, refresh_on_load: boo
                 Grid{column_definitions:"45,*",column_spacing:14.0,Border{width:45.0,height:45.0,background:common::accent(&model).as_str(),{icon(Icon::List,25.0,"White")}}TextBlock{Grid.column:1,text:app.title,font_size:26.0,font_weight:FontWeight::Light,vertical_alignment:V::Center}}}}
             }
         }),
-        state.list,
-        state.groups.clone(),
+        memory.list,
+        memory.groups.clone(),
     );
-    let refresh = vm.clone();
-    let load = vm.clone();
-    let home = vm.clone();
-    let clear = ui.query;
-    let sticky = state.groups.current_group();
+    let sticky = memory.groups.current_group();
     let alphabet = ui.alphabet;
-    let mut content = rsx! {Grid{name:"NativeAllAppsRoot",row_definitions:"Auto,Auto,*",on_loaded:move|_|if refresh_on_load{load.request(HostRequest::Platform{request:PlatformRequest::ListApplications})},
-        Grid{column_definitions:"48,*,40",margin:(10.0,12.0,14.0,8.0),
-            Button{class:"phone-flat",automation_properties_name:"Back to Start",on_click:move|_|home.home(),{icon(Icon::Back,23.0,&common::fg(&vm))}}
-            TextBox{Grid.column:1,name:"AppSearch",class:"phone-input",text:ui.query.two_way(),placeholder_text:"search",automation_properties_name:"Search apps",font_size:21.0,min_height:43.0}
-            Button{Grid.column:2,class:"phone-flat",automation_properties_name:"Clear app search",on_click:move|_|clear.set(String::new()),{icon(Icon::Close,17.0,&common::fg(&vm))}}}
-        Grid{Grid.row:1,column_definitions:"*,Auto",margin:(20.0,0.0,16.0,4.0),{common::muted(&format!("{count} apps"),15.0)}Button{Grid.column:1,class:"phone-flat",content:"refresh",font_size:16.0,on_click:move|_|refresh.request(HostRequest::Platform{request:PlatformRequest::ListApplications})}}
-        Border{Grid.row:2,{list}}
-        if let Some(letter)=sticky {Grid{Grid.row:2,clip_to_bounds:true,
+    let header = super::search::header(vm.clone(), ui.clone());
+    let mut content = rsx! {Grid{row_definitions:"Auto,*",
+        {header}
+        Border{Grid.row:1,{list}}
+        if !searching {if let Some(letter)=sticky {Grid{Grid.row:1,clip_to_bounds:true,
             Border{height:HEADER_HEIGHT,vertical_alignment:V::Top,background:common::bg(&vm).as_str(),
-                render_transform:Some(state.groups.translation().into()),
+                render_transform:Some(memory.groups.translation().into()),
                 {group_header(&vm,alphabet,"AppStickyGroup",&letter)}
             }
-        }}
-        if count==0{Border{Grid.row:2,margin:20.0,{common::empty("no results","Try a different app name.")}}}
+        }}}
+        if count==0{Border{Grid.row:1,margin:20.0,{common::empty("no results","Try a different app name.")}}}
     }};
-    if ui.alphabet.get() {
+    if !searching && ui.alphabet.get() {
         let mut cells = uniform_grid().columns(4).margin((20.0, 24.0));
         let cell = ((crate::shell::phone_size(&vm).0 - 40.0) / 4.0 - 10.0).max(44.0);
         for letter in "#abcdefghijklmnopqrstuvwxyz".chars() {
             let index = groups.get(&letter).copied();
             let alphabet = ui.alphabet;
-            let grouped = state.groups.clone();
+            let grouped = memory.groups.clone();
             let palette = phone_controls::palette();
             cells=cells.child(rsx!{Button{name:format!("AppJump-{letter}"),class:"phone-flat",height:cell,margin:5.0,is_enabled:index.is_some(),background:if index.is_some(){palette.accent.as_str()}else{palette.subtle},horizontal_alignment:H::Stretch,vertical_alignment:V::Stretch,horizontal_content_alignment:H::Center,vertical_content_alignment:V::Center,automation_properties_name:format!("Jump to {letter}"),on_click:move|_|{alphabet.set(false);grouped.jump(&letter.to_string());},TextBlock{text:letter.to_string(),font_size:37.0,foreground:if index.is_some(){"White"}else{palette.secondary}}}});
         }
@@ -329,6 +372,7 @@ mod tests {
                 },
             ],
             "",
+            false,
         );
         assert_eq!(groups.keys().copied().collect::<Vec<_>>(), vec!['m', 'p']);
         rows.retain(|v| !matches!(v, Row::Header(_)));
@@ -340,7 +384,20 @@ mod tests {
                 title: "Maps".into(),
             }],
             "NATIVE.MAPS",
+            true,
         );
         assert_eq!(filtered.len(), 1);
+        let (filtered, _) = super::rows(
+            vec![
+                ("phone.phone".into(), "Phone".into()),
+                ("phone.photos".into(), "Photos".into()),
+                ("phone.music".into(), "Music".into()),
+            ],
+            vec![],
+            "Phone",
+            true,
+        );
+        assert_eq!(filtered.len(), 1, "shared search uses visible app titles");
+        assert_eq!(filtered[0].key(), "phone.phone");
     }
 }

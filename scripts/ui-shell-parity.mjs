@@ -140,6 +140,8 @@ export async function verifyShellParity(ctx) {
     await check("native alphabet jump, sticky push-off and search use actual app-list geometry",async()=>{
       const data=shortFixture();data.settings.reduced_motion=true;await load(data);
       await clickName("AllApps");await isRoute("Apps");
+      assert(!named(await snapshot(),"AppSearch"),"Browsing apps does not open a text editor");
+      await control(element=>element.name==="AppSearchOpen","catalog search command");
       const group=await until(async()=>{
         const groups=(await snapshot()).elements.filter(element=>element.hit&&element.name?.startsWith("AppGroup-"));
         return groups.sort((a,b)=>a.y-b.y)[0];
@@ -180,6 +182,11 @@ export async function verifyShellParity(ctx) {
         return true;
       },"Native next-header push-off");
       await capture("shell-app-list-sticky-push");
+      const beforeSearch=await snapshot();
+      const retainedNext=named(beforeSearch,"AppGroup-o");
+      await clickName("AppSearchOpen");
+      await until(async()=>named(await snapshot(),"AppSearch")?.focused,
+        "Entering app search focuses the native editor");
       await edit("AppSearch","Phone");
       const result=await control(element=>element.name==="App-phone","Phone search result");
       const searched=await snapshot(),viewport=named(searched,"AppsScroll");
@@ -187,6 +194,23 @@ export async function verifyShellParity(ctx) {
       assert(!searched.elements.some(element=>element.name?.startsWith("AppGroup-")||element.name==="AppStickyGroup"),
         "Search results must not retain alphabet headers");
       await capture("shell-app-search-from-scrolled-list");
+      await edit("AppSearch","nothing matches this application name");
+      await until(async()=>!(await snapshot()).elements.some(element=>element.name?.startsWith("App-")),
+        "App search handles empty results without stale rows");
+      await edit("AppSearch","Phone");
+      await control(element=>element.name==="App-phone","search recovers from empty results");
+      await clickName("AppSearchClear");
+      await until(async()=>named(await snapshot(),"AppSearch")?.focused,
+        "Clear preserves search and restores native editor focus");
+      assert(!named(await snapshot(),"AppSearchOpen"),"Clear does not leave search");
+      await clickName("HardwareBack");await isRoute("Apps");
+      await until(async()=>{
+        const restored=await snapshot(),next=named(restored,"AppGroup-o");
+        if(!named(restored,"AppSearchOpen")||named(restored,"AppSearch")||!next)return false;
+        close(next.y,retainedNext.y,"Back restores the exact scrolled catalog position");
+        return true;
+      },"Back returns from search to the retained app catalog");
+      await capture("shell-app-catalog-restored-after-search");
     });
 
     await check("native phone date and time pickers preserve popup accept and cancel behavior",async()=>{

@@ -2,7 +2,7 @@
 //! The SDK supplies expansion state, so Back, navigation and app-bar input share
 //! one owner. Standalone bars retain their own expansion state when no host is
 //! connected, so overflow commands remain reachable in a control gallery too.
-use crate::{Icon, palette};
+use crate::{palette, Icon};
 use ferroui_base::interactivity::RoutingStrategies;
 use ferroui_base::layout::{HorizontalAlignment as H, Layoutable, VerticalAlignment as V};
 use ferroui_base::media::{TextTrimming, TextWrapping};
@@ -13,6 +13,8 @@ use ferroui_view::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
 mod layout;
+mod presentation;
+pub use presentation::{ApplicationBar, ApplicationBarMode, ApplicationBarPresentation};
 
 #[cfg(test)]
 #[path = "application_bar/layout_tests.rs"]
@@ -175,7 +177,7 @@ fn overflow_command(mut element: Element) -> Element {
 /// bars that have labels but no secondary commands. Without a host controller,
 /// expansion is retained locally; changing `expanded` synchronizes that state.
 pub fn app_bar(actions: Vec<Element>, expanded: bool, secondary: Vec<Element>) -> Element {
-    app_bar_mode(actions, expanded, secondary, false)
+    ApplicationBar::new(actions, expanded, secondary).into_element()
 }
 
 /// Panorama command surface: only the ellipsis is visible while minimized.
@@ -186,14 +188,16 @@ pub fn minimized_app_bar(
     expanded: bool,
     secondary: Vec<Element>,
 ) -> Element {
-    app_bar_mode(actions, expanded, secondary, true)
+    ApplicationBar::new(actions, expanded, secondary)
+        .with_mode(ApplicationBarMode::Minimized)
+        .into_element()
 }
 
-fn app_bar_mode(
+fn app_bar_with_presentation(
     actions: Vec<Element>,
     expanded: bool,
     secondary: Vec<Element>,
-    minimized: bool,
+    presentation: ApplicationBarPresentation,
 ) -> Element {
     if let Some(host) = controller() {
         return render_app_bar(
@@ -201,7 +205,7 @@ fn app_bar_mode(
             expanded || (host.read)(),
             secondary,
             host,
-            minimized,
+            presentation,
         );
     }
     rerender(move || {
@@ -225,7 +229,7 @@ fn app_bar_mode(
             expanded,
             secondary.clone(),
             host,
-            minimized,
+            presentation,
         )
     })
 }
@@ -235,11 +239,12 @@ fn render_app_bar(
     expanded: bool,
     secondary: Vec<Element>,
     host: ExpansionController,
-    minimized: bool,
+    presentation: ApplicationBarPresentation,
 ) -> Element {
     let p = palette();
     let placement = crate::application_bar_placement();
     let landscape = placement.is_landscape();
+    let minimized = presentation.mode() == ApplicationBarMode::Minimized;
     let mut primary = Vec::new();
     let mut more = None;
     let mut overflow = Vec::new();
@@ -306,7 +311,12 @@ fn render_app_bar(
             crate::ApplicationBarPlacement::Right => "landscape-right",
         })
         .class(if expanded { "expanded" } else { "collapsed" })
-        .background(p.surface)
+        .background(Some(Rc::new(
+            ferroui_base::media::immutable::ImmutableSolidColorBrush::with_opacity(
+                ferroui_base::media::Color::parse(p.surface).expect("valid phone palette"),
+                presentation.surface_opacity(expanded, p.high_contrast),
+            ),
+        ) as Rc<dyn ferroui_base::media::IBrush>))
         .min_height(if landscape { 0.0 } else { height })
         .width(width)
         // Commands supplied as dynamic components cannot be inspected above;
@@ -319,10 +329,10 @@ fn render_app_bar(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ferroui_base::FerroLocator;
     use ferroui_base::interactivity::RoutedEventArgs;
     use ferroui_base::platform::IPlatformRenderInterface;
     use ferroui_base::reactive::IDisposable;
+    use ferroui_base::FerroLocator;
     use std::cell::Cell;
 
     fn render_scope() -> Rc<dyn IDisposable> {
@@ -526,13 +536,11 @@ mod tests {
         )
         .mount_root();
         assert!(control.classes().contains("collapsed"));
-        assert!(
-            control
-                .get_logical_descendants()
-                .filter_map(|child| child.cast::<Button>())
-                .find(|button| button.has_name("AppBarAction-five"))
-                .is_none()
-        );
+        assert!(control
+            .get_logical_descendants()
+            .filter_map(|child| child.cast::<Button>())
+            .find(|button| button.has_name("AppBarAction-five"))
+            .is_none());
         let more = control
             .find_descendant_of_type_where::<Button>(false, |button| button.has_name("AppBarMore"))
             .unwrap();

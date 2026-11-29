@@ -23,6 +23,8 @@ export async function verifyDisplayOrientation(ctx) {
   fixture.installed = [...new Set([...fixture.installed, "Photos", "People"])];
   const photoId = fixture.next_id++;
   fixture.photos = [{ id: photoId, name: "Orientation photo", source: "forest", favorite: false }];
+  fixture.tracks.push({id:fixture.next_id++,title:"Landscape player",artist:"Layout fixture",
+    source:"media:volume-layout",duration_seconds:120,media_kind:"audio"});
   fixture.app_data ||= {}; delete fixture.app_data["phone.photos"];
   const contactNameCounts = new Map();
   for (const contact of fixture.contacts) contactNameCounts.set(contact.name, (contactNameCounts.get(contact.name) ?? 0) + 1);
@@ -194,7 +196,7 @@ export async function verifyDisplayOrientation(ctx) {
       const after = bounds(named(leftExpanded, "PhonePageContent"));
       near(after.width, closed.width, "edge switch preserves viewer content width");
       near(after.height, closed.height, "edge switch preserves viewer content height");
-      near(after.x, 114, "left viewer follows steering and command rails");
+      near(after.x, 54, "left viewer follows the steering rail beneath translucent commands");
       assert(named(leftExpanded, "AppBarDismiss"), "rotation retains the expanded menu transaction");
       assert.equal((await state()).photos[0].favorite, true, "rotation invokes no application command");
       await page.press("Escape"); await rail("left"); await viewer();
@@ -205,6 +207,30 @@ export async function verifyDisplayOrientation(ctx) {
       await page.press("Space"); await rail("left");
       await capture("display-photos-landscape-left");
       assert.deepEqual((await state()).photos, fixture.photos, "two native favorite actions preserve the fixture after round trip");
+    });
+    await check("expanded playback volume stays bounded and its close command can be reached by native scrolling in landscape", async () => {
+      // Controlled paused host observation for geometry; no decoder or audio
+      // playback is involved in this layout-only scenario.
+      await page.evaluate('phoneApp.mediaChanged("Landscape player","media:volume-layout",false);phoneApp.hardwareKey("volume")');
+      const expand=await targetFor(view=>view.elements.find(element=>element.automationName==="Expand volume controls"),"expand landscape volume");
+      await tapElement(expand);
+      const expanded=await until(async()=>{
+        const view=await snapshot(),panel=named(view,"PhoneVolumePanel"),scroll=named(view,"PhoneVolumeScroll");
+        if(!panel||!scroll||!named(view,"VolumeTrackArtist"))return;
+        const area=bounds(named(view,"PhoneScreen"));
+        assert(inside(bounds(panel),area),"expanded volume panel fits the actual landscape surface");
+        assert(inside(bounds(scroll),area),"volume scroll aperture fits the actual landscape surface");
+        return view;
+      },"bounded landscape volume layout");
+      const box=bounds(named(expanded,"PhoneVolumeScroll"));
+      await page.wheel(box.x+box.width/2,box.y+box.height/2,0,1000);await frame();
+      const close=await targetFor(view=>view.elements.find(element=>element.automationName==="Close volume controls"),"reachable volume close command");
+      assert(inside(bounds(close),bounds(named(await snapshot(),"PhoneScreen"))));
+      await capture("display-landscape-volume-player-scroll");
+      await tapElement(close);
+      await until(async()=>!named(await snapshot(),"PhoneVolumePanel"),"volume closes without navigating");
+      await isRoute({App:"Photos"});
+      await page.evaluate('phoneApp.mediaChanged("","",false)');
     });
     await check("portrait Panorama and Start retain their portrait coordinate system and transformed native touch targets on a wide handset", async () => {
       await page.evaluate('phoneApp.openApp("People")'); await isRoute({ App: "People" });

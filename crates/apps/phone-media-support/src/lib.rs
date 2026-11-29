@@ -1,10 +1,12 @@
 //! Retained Music and Video libraries over shared playlist and playback services.
+mod activation;
 pub mod collections;
 mod commands;
 mod listing;
 mod model;
 mod player;
 mod state;
+pub use activation::{activate_player, player_launch_path};
 
 use ferroui_base::layout::Orientation;
 use ferroui_view::prelude::*;

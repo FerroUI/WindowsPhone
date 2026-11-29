@@ -32,6 +32,7 @@ impl SystemSessionExt for Session {
         } else if self.registry().back(vm, self) {
         } else if self.alphabet.get_untracked() {
             self.alphabet.set(false);
+        } else if crate::app_list::dismiss_search(vm, self) {
         } else if self.edit_tile.get_untracked().is_some() {
             self.edit_tile.set(None);
         } else if self.folder.get_untracked().is_some() {
@@ -69,6 +70,7 @@ impl SystemSessionExt for Session {
                 .and_then(|key| self.app_selections.borrow().get(&key).copied())
                 .flatten(),
         );
+        crate::app_list::reset_search(self);
         self.query.set(String::new());
         self.menu.set(false);
         self.alphabet.set(false);
@@ -85,6 +87,7 @@ impl SystemSessionExt for Session {
             phone_controls::close_phone_pickers();
         }
         crate::app_list::dismiss_native(self);
+        crate::app_list::reset_search(self);
         self.state::<HardwareState>().close();
         self.state::<AlarmState>().editor.close();
         let previous = self.last_route.borrow().clone();
@@ -107,6 +110,8 @@ impl SystemSessionExt for Session {
         self.state::<AlarmState>().clear();
         self.state::<AppListState>().reset();
         crate::app_list::reset_native(self);
+        self.scrolls.borrow_mut().remove("apps");
+        self.scrolls.borrow_mut().remove("apps-search");
         crate::gestures::cancel();
         self.clear_overlays();
         self.state::<PreviewCache>().clear();
@@ -135,6 +140,7 @@ impl SystemSessionExt for Session {
     }
     fn shell_obscured(&self, route: &Route) -> bool {
         route.is_overlay()
+            || (*route == Route::Apps && crate::app_list::search_active(self))
             || crate::app_list::has_native_overlay(self)
             || self.state::<AlarmState>().active.get_untracked().is_some()
             || self.state::<HardwareState>().is_open()

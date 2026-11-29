@@ -8,8 +8,9 @@ use phone_controls::{icon, Icon};
 use phone_sdk::host::platform::{
     ControlAccess, ControlValue, DeviceControl, DeviceRequest, HostFeature,
 };
-use phone_state::{HostRequest, PhoneViewModel};
+use phone_state::PhoneViewModel;
 use std::{cell::Cell, rc::Rc};
+mod player;
 
 pub struct HardwareState {
     pub open: Signal<bool>,
@@ -165,6 +166,7 @@ pub fn mute(vm: &PhoneViewModel, state: &HardwareState, media: bool) {
 }
 
 pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
+    let height = phone_sdk::display::route_layout(&vm, &ui).height;
     let settings = vm.data().settings.clone();
     let native = vm.platform_state().supports(HostFeature::HardwareControls);
     let mode = vm
@@ -191,15 +193,16 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
     if expanded {
         channels = channels.child(channel(vm.clone(), ui.clone(), true));
     }
-    let playing = ui.media_playing.get();
-    let track = ui.media_title.get();
-    let playback = ui.clone();
-    let playback_vm = vm.clone();
+    let playback = player::view(vm.clone(), ui.clone());
     rsx! { Border {
         name:"PhoneVolumePanel",background:if settings.high_contrast{"#000000"}else{"#1F1F1F"},
+        max_height:height,
         border_brush:"#555555",border_thickness:(0.0,0.0,0.0,1.0),padding:(18.0,14.0,18.0,12.0),
         vertical_alignment:V::Top,horizontal_alignment:H::Stretch,
         automation_properties_name:"Volume controls",
+        ScrollViewer{name:"PhoneVolumeScroll",max_height:(height-27.0).max(1.0),
+            horizontal_scroll_bar_visibility:ferroui_controls::primitives::ScrollBarVisibility::Disabled,
+            vertical_scroll_bar_visibility:ferroui_controls::primitives::ScrollBarVisibility::Auto,
         StackPanel {spacing:10.0,
             Grid {column_definitions:"*,44",column_spacing:12.0,
                 {channels}
@@ -209,20 +212,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
                     {icon(if expanded{Icon::ChevronUp}else{Icon::ChevronDown},24.0,"White")}
                 }
             }
-            if !track.is_empty() {
-                Grid {column_definitions:"*,48",margin:(0.0,4.0),
-                    TextBlock{text:track,font_size:19.0,foreground:"White",text_wrapping:TextWrapping::Wrap,vertical_alignment:V::Center}
-                    Button {Grid.column:1,class:"phone-flat",height:44.0,padding:0.0,
-                        automation_properties_name:if playing{"Pause playback"}else{"Resume playback"},
-                        on_click:move |_|{
-                            let playing=playback.media_playing.get_untracked();
-                            playback_vm.request(HostRequest::MediaControl{action:if playing{"pause"}else{"play"}.into()});
-                            playback.media_playing.set(!playing);playback.state::<crate::hardware::HardwareState>().touch(playback_vm.now());
-                        },
-                        {icon(if playing{Icon::Pause}else{Icon::Play},26.0,"White")}
-                    }
-                }
-            }
+            {playback}
             if expanded {
                 StackPanel {orientation:Orientation::Horizontal,spacing:18.0,
                     Button {class:"phone-flat",content:if native{mode}else{if settings.vibration{"vibrate on"}else{"vibrate off"}.into()},foreground:"White",font_size:18.0,
@@ -234,7 +224,7 @@ pub fn view(vm: Rc<PhoneViewModel>, ui: Rc<Session>) -> Element {
             }
             Button {class:"phone-flat",content:"close",foreground:"#FFFFFF",font_size:14.0,horizontal_alignment:H::Right,
                 automation_properties_name:"Close volume controls",on_click:move |_|close.state::<crate::hardware::HardwareState>().close()}
-        }
+        }}
     }}
 }
 

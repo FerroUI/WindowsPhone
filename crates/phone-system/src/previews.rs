@@ -48,6 +48,7 @@ pub(crate) struct PreviewCache {
     screen: RefCell<Option<WeakRef<Grid>>>,
     presented: RefCell<Option<Presented>>,
     entries: RefCell<VecDeque<(RecentApp, Preview)>>,
+    start: RefCell<Option<Preview>>,
     capturing: Cell<bool>,
 }
 
@@ -57,6 +58,10 @@ impl PreviewCache {
     }
     pub fn clear(&self) {
         self.entries.borrow_mut().clear();
+        self.start.borrow_mut().take();
+    }
+    pub fn start(&self) -> Option<Preview> {
+        self.start.borrow().clone()
     }
     pub fn remove(&self, app: &RecentApp) {
         self.entries.borrow_mut().retain(|(key, _)| key != app);
@@ -72,6 +77,12 @@ impl PreviewCache {
     /// The caller has not changed the old tree yet. The incoming switcher flag
     /// may already be true, while the previous screen still shows the app.
     pub fn before_render(&self, next: &Route, switcher: bool, recent: &[RecentApp]) {
+        if self.start_candidate(next, switcher) && ENABLED.with(Cell::get) && !self.capturing.get()
+        {
+            if let Some(preview) = untrack(|| self.capture()) {
+                *self.start.borrow_mut() = Some(preview);
+            }
+        }
         let Some(app) = self.capture_candidate(next, switcher, recent) else {
             return;
         };
@@ -82,6 +93,15 @@ impl PreviewCache {
             return;
         };
         self.record(app, preview);
+    }
+
+    fn start_candidate(&self, next: &Route, switcher: bool) -> bool {
+        self.presented.borrow().as_ref().is_some_and(|previous| {
+            previous.route == Route::Start
+                && !previous.obscured
+                && !previous.switcher
+                && (previous.route != *next || switcher)
+        })
     }
 
     fn capture_candidate(
