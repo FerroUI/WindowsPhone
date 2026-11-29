@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {createDisplayObservation} from '../crates/phone-browser/wwwroot/display-environment.js';
 import {observeEnvironment} from '../crates/phone-browser/wwwroot/environment.js';
+
+test('the installed app manifest permits both axes for route-specific orientation', async () => {
+  const documentUrl = new URL('../crates/phone-browser/wwwroot/index.html', import.meta.url);
+  const document = await readFile(documentUrl, 'utf8');
+  const link = [...document.matchAll(/<link\b[^>]*>/gi)]
+    .find(([tag]) => /\brel\s*=\s*(['"])manifest\1/i.test(tag));
+  const href = link?.[0].match(/\bhref\s*=\s*(['"])(.*?)\1/i)?.[2];
+  assert.ok(href, 'the installed app must use the manifest linked by its entry document');
+  const manifest = JSON.parse(await readFile(new URL(href, documentUrl), 'utf8'));
+  // A global axis lock prevents the host from reporting landscape before the
+  // SDK can lay out Photos or transform a portrait-only Start/Panorama route.
+  assert.equal(manifest.orientation, 'any',
+    'installed windows must allow portrait and both landscape directions; the SDK owns route policy');
+});
 
 test('portrait-native display angles identify physical steering edges independently of primary labels', () => {
   const orientation = {type:'portrait-primary', angle:0};

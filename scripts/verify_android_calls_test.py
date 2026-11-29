@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Reject unsafe or incomplete evidence from the real CallLog regression."""
 import copy
+import json
 import os
 import pathlib
 import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.dont_write_bytecode = True
@@ -40,6 +42,90 @@ def observation():
 
 
 class CallLogEvidenceTests(unittest.TestCase):
+    def marker_publication(self, existing, failure=''):
+        script = pathlib.Path(__file__).with_name('smoke-android-calls.sh')
+        publication, boundary, _ = script.read_text().partition('\nphone_call_fixture_passed=0\n')
+        self.assertTrue(boundary, 'exercise the real harness through marker publication')
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            device = root / 'device'
+            marker = device / 'files/windows-phone/phone-call-fixture.enabled'
+            marker.parent.mkdir(parents=True)
+            if existing is not None:
+                marker.write_text(existing)
+            prefix = root / 'publish.sh'
+            prefix.write_text(publication + '\n')
+            driver = root / 'transport.py'
+            driver.write_text('''import json, os, pathlib, shlex, subprocess, sys
+root = pathlib.Path(os.environ['PHONE_TEST_ROOT'])
+device = root / 'device'
+marker = device / 'files/windows-phone/phone-call-fixture.enabled'
+observations = root / 'observations.jsonl'
+def observe(phase):
+    with observations.open('a') as stream:
+        stream.write(json.dumps({'phase': phase, 'visible': marker.read_text() if marker.exists() else None}) + '\\n')
+if sys.argv[1] == 'write':
+    target = device / 'files' / sys.argv[2]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text('')
+    observe('truncated')
+    target.write_text(sys.argv[3][:8])
+    observe('partial')
+    if os.environ['PHONE_TEST_FAILURE'] == 'write':
+        raise SystemExit(71)
+    target.write_text(sys.argv[3] + '\\n')
+    observe('complete-before-publication')
+else:
+    command = shlex.split(sys.argv[2])
+    assert command[:2] == ['run-as', 'org.ferroui.phone']
+    assert command[2] in ('mv', 'rm')
+    if command[2] == 'mv' and os.environ['PHONE_TEST_FAILURE'] == 'rename':
+        raise SystemExit(72)
+    result = subprocess.run(command[2:], cwd=device, check=False)
+    if result.returncode:
+        raise SystemExit(result.returncode)
+    observe(command[2])
+''')
+            environment = {**os.environ, 'emulator_started': '1', 'FERROUI_EMU_REUSE': '0',
+                           'FERROUI_AVD': 'phone_ui_contract', 'phone_device_nonce': NONCE,
+                           'phone_package': 'org.ferroui.phone', 'phone_out': str(root),
+                           'PHONE_TEST_ROOT': str(root), 'PHONE_TEST_FAILURE': failure,
+                           'PHONE_TEST_PYTHON': sys.executable, 'PHONE_TEST_DRIVER': str(driver),
+                           'PHONE_TEST_PREFIX': str(prefix)}
+            result = subprocess.run(['bash', '-c', '''
+verify_private_avd() { :; }
+phase() { :; }
+emu_write_file() { "$PHONE_TEST_PYTHON" "$PHONE_TEST_DRIVER" write "$2" "$3"; }
+adb_shell() { "$PHONE_TEST_PYTHON" "$PHONE_TEST_DRIVER" shell "$1"; }
+source "$PHONE_TEST_PREFIX"
+'''], env=environment, capture_output=True, text=True, timeout=5)
+            observed = [json.loads(line) for line in (root / 'observations.jsonl').read_text().splitlines()]
+            pending = list(marker.parent.glob('*.pending'))
+            final = marker.read_text() if marker.exists() else None
+            return result, observed, pending, final
+
+    def test_marker_publication_never_exposes_truncated_or_partial_nonce(self):
+        for existing in (None, 'a' * 32 + '\n'):
+            with self.subTest(existing=existing):
+                result, observed, pending, final = self.marker_publication(existing)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(observed, [
+                    {'phase': phase, 'visible': existing}
+                    for phase in ('truncated', 'partial', 'complete-before-publication')
+                ] + [{'phase': 'mv', 'visible': NONCE + '\n'}])
+                self.assertFalse(pending)
+                self.assertEqual(final, NONCE + '\n')
+
+    def test_failed_marker_write_or_rename_preserves_final_and_removes_only_staging(self):
+        for failure, status in (('write', 71), ('rename', 72)):
+            for existing in (None, 'a' * 32 + '\n'):
+                with self.subTest(failure=failure, existing=existing):
+                    result, observed, pending, final = self.marker_publication(existing, failure)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertTrue(all(item['visible'] == existing for item in observed), observed)
+                    self.assertFalse(pending)
+                    self.assertEqual(final, existing)
+
     def test_real_shell_guard_refuses_existing_or_unowned_emulators_before_device_actions(self):
         script = pathlib.Path(__file__).with_name('smoke-android-calls.sh')
         for changes in ({'emulator_started': '0'}, {'FERROUI_EMU_REUSE': '1'}, {'FERROUI_AVD': 'personal_avd'}):
