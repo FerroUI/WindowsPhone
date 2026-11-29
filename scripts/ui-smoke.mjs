@@ -200,7 +200,7 @@ async function ready() {
   await control(element => element.name === "HardwareStart", "hardware navigation");
 }
 
-async function capture(name, {picker} = {}) {
+async function capture(name, {picker, expectedScreenOff = false} = {}) {
   // A reference capture represents the settled page. Navigation motion has a
   // separate per-frame regression; do not accidentally archive a mid-turnstile
   // pose merely because a control became hittable before its entrance ended.
@@ -251,7 +251,25 @@ async function capture(name, {picker} = {}) {
   } else {
     assert(screens[0].hit, `${name}: phone surface missing from native hit testing`);
   }
-  assert(sampledColours > 40, `${name}: empty rendered surface (${sampledColours} colours)`);
+  if (expectedScreenOff) {
+    assert(!picker, `${name}: screen-off capture cannot also expect a picker`);
+    const covers = view.elements.filter(element => element.name === "PhoneScreenOff");
+    assert.equal(covers.length, 1, `${name}: expected one native screen-off cover`);
+    const cover = covers[0], aperture = screens[0].renderedBounds;
+    assert(cover.hit && cover.hitTestVisible && cover.opacity === 1,
+      `${name}: screen-off cover must own native input and be fully opaque`);
+    assert(boundsInside(aperture, cover.renderedBounds, 0.01),
+      `${name}: screen-off cover must cover the complete phone aperture`);
+    const sx = image.width / view.width, sy = image.height / view.height;
+    // Check every interior pixel. A tiny uncovered draft or navigation glyph
+    // must fail even though black is the intentional rendered result here.
+    for (let y = Math.ceil((aperture.y + 1) * sy); y < Math.floor((aperture.y + aperture.height - 1) * sy); y++)
+      for (let x = Math.ceil((aperture.x + 1) * sx); x < Math.floor((aperture.x + aperture.width - 1) * sx); x++)
+        assert(image.pixel(x, y).every(channel => channel <= 2),
+          `${name}: screen-off aperture contains visible content at ${x},${y}`);
+  } else {
+    assert(sampledColours > 40, `${name}: empty rendered surface (${sampledColours} colours)`);
+  }
   results.captures.push({ name, route: currentRoute, width: image.width, height: image.height, sampledColours });
   return image;
 }

@@ -23,6 +23,9 @@ export async function verifyHardwareCamera(ctx) {
   };
   let touching = false, failure;
   const touch = async (type, points = []) => {
+    // If dispatch succeeds but its acknowledgement or the rendered-frame wait
+    // fails, cleanup must still retire the native contact.
+    if (type === "touchStart" || type === "touchMove") touching = true;
     await send("Input.dispatchTouchEvent", { type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 2, radiusY: 2, force: 1 })) });
     touching = type === "touchStart" || type === "touchMove";
@@ -53,15 +56,22 @@ export async function verifyHardwareCamera(ctx) {
   const restoreUnlocked = async () => {
     await page.evaluate("phoneApp.hostVisibility(true)"); await frame();
     if (named(await snapshot(), "PhoneScreenOff")) {
-      await page.evaluate('phoneApp.hardwareKey("power")'); await locked();
+      await page.evaluate('phoneApp.hardwareKey("power")');
+      await until(async () => !named(await snapshot(), "PhoneScreenOff"), "restored simulated screen is awake");
     }
     if (named(await snapshot(), "RestrictedCamera")) {
-      await page.evaluate("phoneApp.goBack()"); await locked();
+      await page.evaluate("phoneApp.goBack()");
+      await until(async () => !named(await snapshot(), "RestrictedCamera"), "restricted Camera has retired during restoration");
     }
     const view = await snapshot();
-    if (view.elements.some(element => element.hit && element.automationName === "Unlock")) {
+    if (view.elements.some(element => button(element) && element.automationName === "Unlock")) {
       await clickLabel("Unlock"); await frame();
     }
+    await until(async () => {
+      const view = await snapshot();
+      return !named(view, "PhoneScreenOff") && !named(view, "RestrictedCamera") &&
+        !view.elements.some(element => button(element) && element.automationName === "Unlock");
+    }, "fixture restoration leaves an awake, unlocked shell");
   };
   const holdCamera = async () => {
     const point = centre(await control(element => element.name === "HardwareCamera", "physical Camera frame button"));
@@ -109,7 +119,7 @@ export async function verifyHardwareCamera(ctx) {
           "screen-off coverage makes the retained draft unreachable");
         assert(named(view, "PhoneScreenOff")?.hit);
         assert(!named(view, "RestrictedCamera"));
-        if (cycle === 0) await capture("hardware-power-screen-off");
+        if (cycle === 0) await capture("hardware-power-screen-off", { expectedScreenOff: true });
         await clickLabel("Power and lock"); await locked();
         await clickName("HardwareCamera"); await locked();
         await page.evaluate('phoneApp.goHome();phoneApp.openApp("Photos")');
@@ -195,12 +205,21 @@ export async function verifyHardwareCamera(ctx) {
       assert.deepEqual((await state()).documents, fixture.documents);
     });
   } catch (error) {
-    failure = error; await capture("hardware-camera-failure").catch(() => {}); throw error;
+    failure = error;
+    try {
+      await capture("hardware-camera-failure", {
+        expectedScreenOff: !!named(await snapshot(), "PhoneScreenOff"),
+      });
+    } catch { /* Preserve the scenario failure if diagnostic capture also fails. */ }
+    throw error;
   } finally {
     const cleanup = [], restore = async action => { try { await action(); } catch (error) { cleanup.push(error); } };
     if (touching) await restore(() => touch("touchCancel"));
+    // Retire pending holds and restricted sensor ownership before replacing
+    // either the media adapter or document. Keep these repairs independent so a
+    // failed assertion or one cleanup error cannot strand later modules locked.
+    await restore(() => page.evaluate("phoneApp.cancelInput();phoneApp.hostVisibility(false)"));
     await restore(rememberPhotos);
-    await restore(restoreUnlocked);
     await restore(() => page.evaluate(`(async () => {
       const fixture = globalThis.__hardwareCameraFixture;
       if (fixture) {
@@ -216,6 +235,8 @@ export async function verifyHardwareCamera(ctx) {
     await restore(() => send("Emulation.setTouchEmulationEnabled", { enabled: touchPoints > 0,
       ...(touchPoints > 0 ? { maxTouchPoints: touchPoints } : {}) }));
     await restore(() => load(original));
+    await restore(restoreUnlocked);
+    await restore(() => isRoute("Start"));
     if (cleanup.length) throw new AggregateError(failure ? [failure, ...cleanup] : cleanup,
       "hardware Camera fixture restoration failed");
   }

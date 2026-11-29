@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 // Fixtures only provide ordinary overflowing content. Native wheel/touch input
 // drives the existing Start/Apps ScrollViewers; the overlay has no input role.
 // Mounted tests cover exact delay/extent math and virtualized ListBox identity.
 export async function verifyScrollIndicators(ctx) {
   const { page, check, state, snapshot, until, capture, control, centre,
-    clickName, edit, isRoute } = ctx;
+    clickName, edit, isRoute, output } = ctx;
   const original = await state(), viewport = await snapshot();
   const touchPoints = await page.evaluate("navigator.maxTouchPoints");
   const fixture = structuredClone(original);
@@ -29,12 +31,71 @@ export async function verifyScrollIndicators(ctx) {
     const result = await page.send(method, parameters);
     assert(!result?.error, `${method}: ${JSON.stringify(result)}`);
   };
-  let touching = false, darkInk;
+  let touching = false, observingFlick = false, darkInk;
   const touch = async (type, points = []) => {
+    if (type === "touchStart" || type === "touchMove") touching = true;
     await send("Input.dispatchTouchEvent", { type,
       touchPoints: points.map(([x, y], id) => ({ x, y, id, radiusX: 3, radiusY: 3, force: 1 })) });
-    touching = type === "touchStart" || type === "touchMove";
-    await frame();
+    if (type === "touchEnd" || type === "touchCancel") touching = false;
+  };
+  const observeFlick = async () => {
+    await page.evaluate(`(() => {
+      const events = [], frames = [];
+      let resolve, timer, animation, complete = false, released = false;
+      let previous, lastMovement, releasedAt;
+      const result = new Promise(done => { resolve = done; });
+      const finish = extra => {
+        if (complete) return;
+        complete = true;
+        clearTimeout(timer); cancelAnimationFrame(animation);
+        for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
+          window.removeEventListener(type, pointer);
+        resolve({ events, frames, ...extra });
+      };
+      const sample = (time, phase) => {
+        const elements = JSON.parse(phoneApp.inspectView()).elements;
+        const scroll = elements.find(element => element.name === "AppsScroll");
+        const thumb = elements.find(element => element.name === "AppsIndicatorVertical");
+        if (!scroll) throw new Error("Apps scroller disappeared during the native flick");
+        const value = { time, phase, offset: scroll.scrollOffset.y, opacity: thumb?.opacity ?? 0 };
+        frames.push(value);
+        return value;
+      };
+      const tick = time => {
+        try {
+          const current = sample(time, "inertia");
+          if (Math.abs(current.offset - previous) > 0.05) lastMovement = time;
+          previous = current.offset;
+          if (time - lastMovement >= 250) finish({ settled: true });
+          else if (time - releasedAt >= 5000) finish({ timedOut: true });
+          else animation = requestAnimationFrame(tick);
+        } catch (error) { finish({ error: String(error) }); }
+      };
+      const pointer = event => {
+        if (event.pointerType !== "touch") return;
+        events.push({ type: event.type, time: event.timeStamp, observedAt: performance.now(),
+          x: event.clientX, y: event.clientY, trusted: event.isTrusted });
+        if (event.type === "pointercancel") finish({ cancelled: true });
+        if (event.type !== "pointerup" || released) return;
+        released = true;
+        // Sample at release before the next animation frame. Reading the
+        // tree before dispatching release ages the flick instead.
+        queueMicrotask(() => {
+          if (complete) return;
+          try {
+            releasedAt = lastMovement = performance.now();
+            previous = sample(releasedAt, "release").offset;
+            animation = requestAnimationFrame(tick);
+          } catch (error) { finish({ error: String(error) }); }
+        });
+      };
+      for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel"])
+        window.addEventListener(type, pointer);
+      timer = setTimeout(() => finish({ timedOut: true }), 6500);
+      globalThis.__phoneScrollIndicatorFlickProbe = { result, stop: () => finish({ stopped: true }) };
+      return true;
+    })()`);
+    observingFlick = true;
   };
   const load = async data => {
     await page.evaluate(`phoneApp.importData(${JSON.stringify(JSON.stringify(data))})`);
@@ -126,25 +187,32 @@ export async function verifyScrollIndicators(ctx) {
       const x = scroll.x + scroll.width * 0.7, y = scroll.y + scroll.height * 0.8;
       const distance = Math.min(260, scroll.height * 0.5);
       const touchOffset = scroll.scrollOffset.y;
+      await observeFlick();
       await touch("touchStart", [[x, y]]);
-      for (let step = 1; step <= 5; step++) {
-        await touch("touchMove", [[x, y - distance * step / 5]]);
+      // The native velocity tracker treats a 40 ms gap as a stopped finger.
+      // Keep this a continuous physical flick: no RAF/tree-inspection waits
+      // between moves or between the final move and native release.
+      for (let step = 1; step <= 8; step++) {
+        await new Promise(resolve => setTimeout(resolve, 12));
+        await touch("touchMove", [[x, y - distance * step / 8]]);
       }
-      geometry(await moved("Apps", "AppsScroll", touchOffset), "Apps", "AppsScroll");
       await touch("touchEnd");
-      let previous = named(await snapshot(), "AppsScroll").scrollOffset.y;
-      let lastMovement = Date.now(), inertiaSamples = 0, missedActivity = false;
-      await until(async () => {
-        const view = await snapshot(), offset = named(view, "AppsScroll").scrollOffset.y;
-        if (Math.abs(offset - previous) > 0.05) {
-          inertiaSamples++; lastMovement = Date.now();
-          missedActivity ||= !visible(named(view, "AppsIndicatorVertical"));
-        }
-        previous = offset;
-        return Date.now() - lastMovement > 250;
-      }, "the native Apps scroller completes its inertial movement", 5000);
-      assert(inertiaSamples > 0, "native touch release produced observed inertial movement");
-      assert.equal(missedActivity, false, "every observed inertial scroll step retains a visible indicator");
+      const inertia = await page.evaluate("globalThis.__phoneScrollIndicatorFlickProbe.result");
+      if (output) {
+        await mkdir(output, { recursive: true });
+        await writeFile(path.join(output, "guide-apps-scroll-inertia-frames.json"),
+          JSON.stringify({ touchOffset, distance, ...inertia }, null, 2));
+      }
+      assert(inertia.settled && !inertia.error, `native flick observation completed: ${JSON.stringify(inertia)}`);
+      assert(inertia.events.some(event => event.type === "pointerup" && event.trusted),
+        "the observed release came through Chromium's native touch input");
+      const moving = inertia.frames.filter((value, index, frames) => index > 0 &&
+        value.offset > frames[index - 1].offset + 0.05);
+      assert(moving.length > 0, "native touch release produced observed inertial movement");
+      assert(Math.max(...inertia.frames.map(value => value.offset)) > touchOffset + distance + 1,
+        "native inertia advances beyond the entire physical drag distance");
+      assert(moving.every(value => value.opacity > 0.95),
+        "every observed inertial scroll step retains a visible indicator");
       await hidden("Apps"); await isRoute("Apps");
       assert.deepEqual(await state(), document, "flicking the app list never launches a row or alters data");
       await clickName("AppSearchOpen"); await edit("AppSearch", "Phone");
@@ -159,6 +227,11 @@ export async function verifyScrollIndicators(ctx) {
   } finally {
     const cleanup = [], restore = async action => { try { await action(); } catch (error) { cleanup.push(error); } };
     if (touching) await restore(() => touch("touchCancel"));
+    if (observingFlick) await restore(() => page.evaluate(`(() => {
+      globalThis.__phoneScrollIndicatorFlickProbe?.stop();
+      delete globalThis.__phoneScrollIndicatorFlickProbe;
+      return true;
+    })()`));
     await restore(() => page.resize(viewport.width, viewport.height));
     await restore(() => send("Emulation.setTouchEmulationEnabled", { enabled: touchPoints > 0,
       ...(touchPoints > 0 ? { maxTouchPoints: touchPoints } : {}) }));

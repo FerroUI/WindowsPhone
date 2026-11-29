@@ -146,7 +146,14 @@ export async function verifyPhotosGestures(ctx) {
       await beginPinch(rect); await touch("touchMove", [movedA, b]);
       const coveredScale = geometry(await snapshot()).scale;
       await clickName("AppBarMore");
-      await control(element => element.name === "AppBarDismiss", "native Photos command dismissal layer");
+      // The dismissal layer covers the page, but its centre can be behind
+      // the expanded bar on a compact handset. Observe the cover's presence
+      // and the menu's actual input target instead of clicking that centre.
+      await until(async () => {
+        const view = await snapshot(), dismiss = named(view, "AppBarDismiss");
+        return dismiss?.enabled && dismiss.hitTestVisible && dismiss.height > 0;
+      }, "native Photos command dismissal layer");
+      await control(element => element.name === "AppBarMenuScroll", "expanded native Photos command menu");
       await touch("touchMove", [at(rect, 0.12, 0.25), at(rect, 0.90, 0.45)]);
       await touch("touchEnd"); await zoom(coveredScale); await selected(names[0]);
       await clickName("HardwareBack");
@@ -171,9 +178,13 @@ export async function verifyPhotosGestures(ctx) {
       await beginPinch(replacementRect);
       await page.evaluate(`phoneApp.importData(${JSON.stringify(JSON.stringify(fixture))})`);
       await isRoute("Start");
-      await touch("touchMove", [a, b]); await touch("touchEnd");
       await page.evaluate('phoneApp.openApp("Photos")'); await isRoute({ App: "Photos" });
       await clickLabel(names[0]); await selected(names[0]); await zoom(1);
+      // Deliver the retired contacts after the replacement viewer is mounted.
+      // Selecting a photo resets its zoom, so releasing on Start first would
+      // hide a stale write behind that legitimate selection reset.
+      await touch("touchMove", [at(replacementRect, 0.10, 0.20), at(replacementRect, 0.90, 0.50)]);
+      await touch("touchEnd"); await zoom(1); await selected(names[0]);
       await doubleTap(at(geometry(await snapshot()).aperture, 0.5, 0.4)); await zoom(2);
       await capture("photos-guide-replacement-rearmed");
       assert.deepEqual((await state()).photos, fixture.photos, "old pointer tails cannot mutate the replacement document");
