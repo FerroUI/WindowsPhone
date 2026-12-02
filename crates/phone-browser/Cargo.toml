@@ -20,7 +20,8 @@ phone-controls.workspace = true
 phone-ui.workspace = true
 ferroui-base.workspace = true
 ferroui-controls.workspace = true
-ferroui-browser.workspace = true
+# The render backend of the browser platform: the workspace entry of FerroUI has no default features.
+ferroui-browser = { workspace = true, features = ["skia"] }
 # The Inter faces as files of the site that the loader fetches beside the module and registers
 # before the start (FerroUI/docs/apps.md, section 5). Every weight: the Metro type ramp uses Light.
 ferroui-fonts-inter = { workspace = true, features = ["separate-assets"] }
