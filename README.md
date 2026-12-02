@@ -163,6 +163,8 @@ source "$HOME/browser-tools/env.sh"
 bash scripts/build-browser.sh
 ```
 
+The published site is built with `bash scripts/build-browser.sh --brotli`: GitHub Pages compresses with gzip only, so the module is published as `phone_browser.wasm.br` and the loader of the page decodes it while it downloads. Leave the option out for a server that negotiates compression itself, such as the one below.
+
 The resulting static app is in `target/browser/phone-browser`. Serve that directory over HTTP; camera and installation features need a secure context, such as HTTPS or localhost:
 
 ```bash
