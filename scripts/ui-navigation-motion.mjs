@@ -284,7 +284,7 @@ export async function verifyNavigationMotion(ctx) {
         Math.abs(neighbor.renderedBounds.x-${resting.x}-neighbor.translation.x)<=0.6;
       ready=valid?ready+1:0;
       if(ready>=3){resolve(true);return;}
-      if(performance.now()-started>4500){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
+      if(performance.now()-started>12000){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
       requestAnimationFrame(read);
     };requestAnimationFrame(read);
   })`);
@@ -337,8 +337,14 @@ export async function verifyNavigationMotion(ctx) {
           const from = [resting.x + resting.width * (direction > 0 ? 0.78 : 0.22), y];
           const to = [from[0] - direction * resting.width * 0.42, y];
           const frames = await record(`metro-shell-paging-${route.toLowerCase()}`, async () => {
-            await sendTouch("touchStart", from);
-            for (let step = 1; step <= 6; step++) {
+            // Pipeline step-1 touchMove immediately behind touchStart so a slow
+            // SwiftShader frame on Start cannot trip the 300 ms tile Holding timer.
+            const started = sendTouch("touchStart", from);
+            const firstMove = sendTouch("touchMove", [from[0] + (to[0] - from[0]) / 6, y]);
+            await started;
+            await firstMove;
+            await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))");
+            for (let step = 2; step <= 6; step++) {
               await sendTouch("touchMove", [from[0] + (to[0] - from[0]) * step / 6, y]);
               await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))");
             }

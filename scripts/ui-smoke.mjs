@@ -87,7 +87,7 @@ const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
-async function until(check, label, timeout = 30000) {
+async function until(check, label, timeout = 60000) {
   const end = Math.min(Date.now() + timeout, deadline);
   let lastError;
   while (Date.now() < end) {

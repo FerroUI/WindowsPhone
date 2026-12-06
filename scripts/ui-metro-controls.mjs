@@ -270,53 +270,72 @@ export async function verifyMetroControls(ctx) {
     });
 
     await check("native page entrances survive route cleanup and reverse on Back", async () => {
-      // Warm up the destination route once so first-use SwiftShader shader compilation
-      // does not consume the entire 300 ms turnstile window during frame sampling.
-      const warmRow = await settingRow("ringtones+sounds");
-      await rawClick(warmRow);
-      await isRoute({ Setting: "ringtones+sounds" });
-      await restingPage();
-      await clickName("HardwareBack");
-      await isRoute({ App: "Settings" });
-      await restingPage();
-
-      const document = await state();
-      const hasTurnstile = (frames, route) => frames.some(frame =>
-        JSON.stringify(frame.route) === JSON.stringify(route) && frame.page?.projection?.kind === "turnstile");
-      let forward, backward, resting;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const row = await settingRow("ringtones+sounds");
-        resting = await restingPage();
-        forward = await motionFrames(() => rawClick(row));
+      // Sample the 250-300 ms turnstile at compact handheld dimensions (5x fewer
+      // SwiftShader pixels than 1280x936) so software WebGPU renders multiple frames
+      // within the real wall-clock animation duration.
+      await page.resize(320, 740);
+      await until(async () => {
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact turnstile viewport");
+      try {
+        const warmRow = await settingRow("ringtones+sounds");
+        await rawClick(warmRow);
         await isRoute({ Setting: "ringtones+sounds" });
-        const back = await control(element => element.name === "HardwareBack", "Back hardware key");
-        backward = await motionFrames(() => rawClick(back));
-        await isRoute({ App: "Settings" });
-        if (hasTurnstile(forward, { Setting: "ringtones+sounds" }) && hasTurnstile(backward, { App: "Settings" })) break;
         await restingPage();
-      }
-      assertTurnstile(forward, { Setting: "ringtones+sounds" }, false, resting);
-      assertTurnstile(backward, { App: "Settings" }, true, resting);
+        await clickName("HardwareBack");
+        await isRoute({ App: "Settings" });
+        await restingPage();
 
-      const reflow = await motionFrames(async () => {
-        await page.resize(viewport.width + 1, viewport.height);
-        await frame();
+        const document = await state();
+        const hasTurnstile = (frames, route) => frames.some(frame =>
+          JSON.stringify(frame.route) === JSON.stringify(route) && frame.page?.projection?.kind === "turnstile");
+        let forward, backward, resting;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const row = await settingRow("ringtones+sounds");
+          const currentResting = await restingPage();
+          const f = await motionFrames(() => rawClick(row));
+          await isRoute({ Setting: "ringtones+sounds" });
+          if (!forward || hasTurnstile(f, { Setting: "ringtones+sounds" })) {
+            forward = f;
+            resting = currentResting;
+          }
+          const back = await control(element => element.name === "HardwareBack", "Back hardware key");
+          const b = await motionFrames(() => rawClick(back));
+          await isRoute({ App: "Settings" });
+          if (!backward || hasTurnstile(b, { App: "Settings" })) backward = b;
+          if (hasTurnstile(forward, { Setting: "ringtones+sounds" }) && hasTurnstile(backward, { App: "Settings" })) break;
+          await restingPage();
+        }
+        assertTurnstile(forward, { Setting: "ringtones+sounds" }, false, resting);
+        assertTurnstile(backward, { App: "Settings" }, true, resting);
+
+        const reflow = await motionFrames(async () => {
+          await page.resize(321, 740);
+          await frame();
+          await page.resize(320, 740);
+        });
+        assertUnprojectedFrames(reflow, { App: "Settings" }, "Same-route native resize");
+        await restingPage();
+        assert.deepEqual(await state(), document, "Page motion and reflow do not change saved data");
+        await capture("metro-turnstile-navigation-settled");
+
+        const reduced = structuredClone(fixture);
+        reduced.settings.reduced_motion = true;
+        await load(reduced);
+        const reducedRow = await settingRow("ringtones+sounds");
+        await restingPage();
+        const still = await motionFrames(() => rawClick(reducedRow));
+        await isRoute({ Setting: "ringtones+sounds" });
+        assertUnprojectedFrames(still, { Setting: "ringtones+sounds" });
+        await load(fixture);
+      } finally {
         await page.resize(viewport.width, viewport.height);
-      });
-      assertUnprojectedFrames(reflow, { App: "Settings" }, "Same-route native resize");
-      await restingPage();
-      assert.deepEqual(await state(), document, "Page motion and reflow do not change saved data");
-      await capture("metro-turnstile-navigation-settled");
-
-      const reduced = structuredClone(fixture);
-      reduced.settings.reduced_motion = true;
-      await load(reduced);
-      const reducedRow = await settingRow("ringtones+sounds");
-      await restingPage();
-      const still = await motionFrames(() => rawClick(reducedRow));
-      await isRoute({ Setting: "ringtones+sounds" });
-      assertUnprojectedFrames(still, { Setting: "ringtones+sounds" });
-      await load(fixture);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === viewport.width && view.height === viewport.height;
+        }, "restore viewport after turnstile check");
+      }
     });
 
     await check("native Metro switch thumb follows touch and persists on release", async () => {

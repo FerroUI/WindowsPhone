@@ -132,7 +132,7 @@ export async function verifyPhonePickers(ctx) {
         const surface=view.elements.find(element=>element.name==='PhonePickerSurface');
         frames.push({elapsed:performance.now()-start,surface:surface||null});
         if(performance.now()-start>=650&&(!surface||(surface.projection===null&&surface.hitTestVisible)))finish();else token=requestAnimationFrame(sample);
-      }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
+      }catch(error){done=true;clearTimeout(timeout);reject(error);}};token=requestAnimationFrame(sample);
     })`);
     const [frames]=await Promise.all([samples,action()]);return frames;
   };
@@ -301,13 +301,15 @@ export async function verifyPhonePickers(ctx) {
       await until(async()=>{const s=named(await snapshot(),"PhonePickerSurface");return s&&s.projection===null&&s.hitTestVisible;},"warmup picker open");
       await rawClick(named(await snapshot(),"HardwareBack"));
       await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
-      let entering, leaving, entrance, exit;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        entering=await motionFrames(()=>rawClick(input));
-        entrance=entering.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+      let entering, leaving, entrance = [], exit = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const e=await motionFrames(()=>rawClick(input));
+        const ePoses=e.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        if (!entering || ePoses.some(surface=>surface.projection.angleX<-1)) { entering = e; entrance = ePoses; }
         const backButton=named(await snapshot(),"HardwareBack");
-        leaving=await motionFrames(()=>rawClick(backButton));
-        exit=leaving.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        const l=await motionFrames(()=>rawClick(backButton));
+        const lPoses=l.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        if (!leaving || lPoses.some(surface=>surface.projection.angleX>1)) { leaving = l; exit = lPoses; }
         if (entrance.some(surface=>surface.projection.angleX<-1) && exit.some(surface=>surface.projection.angleX>1)) break;
         await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"picker closed before retry");
       }

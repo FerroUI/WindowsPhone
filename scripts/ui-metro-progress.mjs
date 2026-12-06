@@ -6,7 +6,7 @@ import { inputGeometryReady } from "./ui-input-geometry.mjs";
 // These HTTP fixtures hold the real SDK task response. All loading/selection
 // state comes from normal application commands; inspectView only observes it.
 export async function verifyMetroProgress(ctx) {
-  const { page, check, state, snapshot, until, clickLabel, clickName, edit, isRoute, capture, output } = ctx;
+  const { page, check, state, snapshot, until, button, centre, control, clickLabel, clickName, edit, isRoute, capture, output } = ctx;
   const original = await state();
   const fixture = structuredClone(original);
   const podcasts = "org.ferroui.podcasts";
