@@ -132,14 +132,16 @@ export async function verifyMetroControls(ctx) {
         return {reduced_motion:settings.reduced_motion,battery_saver:settings.battery_saver};};
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timeout);
         if(frames.length)frames.at(-1).preferences=preferences();resolve(frames);};
-      const timeout=setTimeout(finish,4500);
+      const timeout=setTimeout(finish,6500);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const page=view.elements.find(element=>element.name==='PhonePage');
+        const outgoing=view.elements.find(element=>element.name==='PhoneOutgoingPage');
         frames.push({elapsed:performance.now()-start,route:JSON.parse(phoneApp.currentRoute()),
           preferences:frames.length===0?preferences():undefined,
-          page:page?{x:page.x,y:page.y,width:page.width,height:page.height,projection:page.projection}:null});
-        if(performance.now()-start>=850&&page&&page.projection===null)finish();else frame=requestAnimationFrame(sample);
+          page:page?{x:page.x,y:page.y,width:page.width,height:page.height,opacity:page.opacity,projection:page.projection}:null});
+        const settled=page&&page.opacity===1&&page.projection===null&&(!outgoing||outgoing.opacity===0);
+        if(performance.now()-start>=1200&&settled)finish();else frame=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};
       sample();
     })`);

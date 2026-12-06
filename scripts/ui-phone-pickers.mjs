@@ -122,16 +122,19 @@ export async function verifyPhonePickers(ctx) {
   const touch=async(type,point)=>page.send("Input.dispatchTouchEvent",{
     type,touchPoints:type==="touchEnd"||type==="touchCancel"?[]:[{x:point[0],y:point[1],id:0,radiusX:2,radiusY:2,force:1}],
   });
-  const motionFrames=async action=>{
+  const motionFrames=async (action, expectOpen = null)=>{
     const samples=page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],start=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,4500);
+      const timeout=setTimeout(finish,9000);
+      const expectOpen=${JSON.stringify(expectOpen)};
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const surface=view.elements.find(element=>element.name==='PhonePickerSurface');
         frames.push({elapsed:performance.now()-start,surface:surface||null});
-        if(performance.now()-start>=650&&(!surface||(surface.projection===null&&surface.hitTestVisible)))finish();else token=requestAnimationFrame(sample);
+        const settled=expectOpen===true?(surface&&surface.projection===null&&surface.hitTestVisible):
+          expectOpen===false?!surface:(!surface||(surface.projection===null&&surface.hitTestVisible));
+        if(performance.now()-start>=850&&settled)finish();else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};token=requestAnimationFrame(sample);
     })`);
     const [frames]=await Promise.all([samples,action()]);return frames;
@@ -303,11 +306,11 @@ export async function verifyPhonePickers(ctx) {
       await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
       let entering, leaving, entrance = [], exit = [];
       for (let attempt = 0; attempt < 5; attempt++) {
-        const e=await motionFrames(()=>rawClick(input));
+        const e=await motionFrames(()=>rawClick(input), true);
         const ePoses=e.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
         if (!entering || ePoses.some(surface=>surface.projection.angleX<-1)) { entering = e; entrance = ePoses; }
         const backButton=named(await snapshot(),"HardwareBack");
-        const l=await motionFrames(()=>rawClick(backButton));
+        const l=await motionFrames(()=>rawClick(backButton), false);
         const lPoses=l.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
         if (!leaving || lPoses.some(surface=>surface.projection.angleX>1)) { leaving = l; exit = lPoses; }
         if (entrance.some(surface=>surface.projection.angleX<-1) && exit.some(surface=>surface.projection.angleX>1)) break;

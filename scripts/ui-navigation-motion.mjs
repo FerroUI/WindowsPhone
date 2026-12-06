@@ -305,7 +305,10 @@ export async function verifyNavigationMotion(ctx) {
           ${liveTiles ? "tiles:view.elements.filter(element=>element.name?.startsWith('LiveTileContent-')),tileButtons:view.elements.filter(element=>/^Tile-[0-9]+$/.test(element.name??'')),cells:view.elements.filter(element=>element.name?.startsWith('PeopleCell-'))," : ""}
           locked:!!find('LockScreen')});
         const doneAt=globalThis.__phoneNavRecordDoneAt;
-        if(doneAt!==null&&performance.now()-doneAt>=1200&&performance.now()-started>=${duration})finish();
+        const page=find('PhonePage'),outgoing=find('PhoneOutgoingPage'),neighbor=find('PhoneNeighborPage');
+        const settled=!!find('LockScreen')||(page&&page.projection===null&&page.opacity===1&&page.enabled&&page.hitTestVisible&&
+          (page.translation?.x??0)===0&&(!outgoing||outgoing.opacity===0)&&(!neighbor||neighbor.opacity===0));
+        if(doneAt!==null&&performance.now()-doneAt>=1200&&performance.now()-started>=${duration}&&settled)finish();
         else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);

@@ -76,18 +76,26 @@ export async function verifyPeoplePanorama(ctx) {
     }, `${name} finishes native vertical scrolling/restoration`);
   };
   const recordRelease = async action => {
+    await page.evaluate("globalThis.__panoramaRecordDoneAt = null; true;");
     const sampled = page.evaluate(`new Promise((resolve,reject)=>{
       const started=performance.now(),frames=[];let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,3800);
+      const timeout=setTimeout(finish,12000);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView()),find=name=>view.elements.find(e=>e.name===name)??null;
-        frames.push({time:performance.now(),elapsed:performance.now()-started,host:find('PeoplePanorama'),title:find('PanoramaTitle'),
+        const host=find('PeoplePanorama');
+        frames.push({time:performance.now(),elapsed:performance.now()-started,host,title:find('PanoramaTitle'),
           all:find('PeoplePanorama-section-0'),favorites:find('PeoplePanorama-section-1')});
-        if(performance.now()-started>=1800)finish();else token=requestAnimationFrame(sample);
+        const doneAt=globalThis.__panoramaRecordDoneAt;
+        if(doneAt!==null&&performance.now()-doneAt>=1200&&host&&!host.isSwiping)finish();
+        else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);
-    const [observed, acted] = await Promise.allSettled([sampled, action()]);
+    const runAction = async () => {
+      try { return await action(); }
+      finally { await page.evaluate("globalThis.__panoramaRecordDoneAt = performance.now(); true;").catch(() => {}); }
+    };
+    const [observed, acted] = await Promise.allSettled([sampled, runAction()]);
     if (observed.status === "rejected") throw observed.reason;
     if (output) {
       await mkdir(output, { recursive: true });
@@ -104,58 +112,71 @@ export async function verifyPeoplePanorama(ctx) {
     await load(fixture);
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await check("People Panorama owns held horizontal input, release motion and cyclic sections without activating rows", async () => {
-      const host = await app();
-      await selected(0);
-      const before = await snapshot();
-      const all = named(before, "PeoplePanorama-section-0");
-      const title = named(before, "PanoramaTitle");
-      assert(all && title, "native title and content layers are separately mounted");
-      assert(!before.elements.some(element => /TextBox$/.test(element.type)), "the hub contains no competing editor");
-      near(named(before, "PhoneApplicationBar").height, 25, "Panorama reserves the original mini extent");
-      const y = host.y + host.height * 0.65, start = host.x + host.width * 0.82;
-      await touch("touchStart", [start, y]);
-      for (let step = 1; step <= 6; step++) {
-        await touch("touchMove", [start - 120 * step / 6, y]);
-        await sleep(16);
-      }
-      await frame();
-      const held = await snapshot();
-      const heldHost = named(held, "PeoplePanorama");
-      const heldAll = named(held, "PeoplePanorama-section-0");
-      const heldTitle = named(held, "PanoramaTitle");
-      assert(heldHost?.isSwiping && heldAll && heldTitle, "the native Carousel owns the held contact");
-      const contentTravel = all.x - heldAll.x, titleTravel = title.x - heldTitle.x;
-      assert(contentTravel > 30, "content follows the held horizontal drag");
-      assert(titleTravel > 0 && titleTravel < contentTravel, "the title travels independently and slower than content");
-      await isRoute({ App: "People" });
-      await capture("people-panorama-held");
-      await page.evaluate(`(() => {
-        globalThis.__panoramaReleasedAt = null;
-        window.addEventListener("pointerup", () => {
-          if (globalThis.__panoramaReleasedAt === null) globalThis.__panoramaReleasedAt = performance.now();
-        }, { capture: true, once: true });
-        return true;
-      })()`);
-      const { frames, releasedAt } = await recordRelease(async () => {
-        const events = [];
+      await page.resize(320, 740);
+      await until(async () => {
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact panorama release viewport");
+      try {
+        const host = await app();
+        await selected(0);
+        const before = await snapshot();
+        const all = named(before, "PeoplePanorama-section-0");
+        const title = named(before, "PanoramaTitle");
+        assert(all && title, "native title and content layers are separately mounted");
+        assert(!before.elements.some(element => /TextBox$/.test(element.type)), "the hub contains no competing editor");
+        near(named(before, "PhoneApplicationBar").height, 25, "Panorama reserves the original mini extent");
+        const y = host.y + host.height * 0.65, start = host.x + host.width * 0.82;
+        await touch("touchStart", [start, y]);
         for (let step = 1; step <= 6; step++) {
-          events.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
+          await touch("touchMove", [start - 120 * step / 6, y]);
           await sleep(16);
         }
-        const beforeEnd = await page.evaluate("performance.now()");
-        events.push(touch("touchEnd"));
-        await Promise.all(events);
-        return (await page.evaluate("globalThis.__panoramaReleasedAt")) ?? beforeEnd;
-      });
-      await selected(1);
-      const destination = await control(element => element.name === "PeopleFavoritesList", "favorites list after release");
-      const settling = frames.filter(frame => frame.time > releasedAt && frame.host?.isSwiping && frame.favorites);
-      assert(settling.length >= 2, "native completion renders after the pointer has been released");
-      const x = settling.map(frame => frame.favorites.x);
-      assert(new Set(x.map(value => Math.round(value))).size >= 2, "release trace contains multiple actual completion positions");
-      near(named(await snapshot(), "PeoplePanorama-section-1").x, host.x, "favorites settles at the leading edge");
-      assert(destination.width > 200);
-      await capture("people-panorama-favorites");
+        await frame();
+        const held = await snapshot();
+        const heldHost = named(held, "PeoplePanorama");
+        const heldAll = named(held, "PeoplePanorama-section-0");
+        const heldTitle = named(held, "PanoramaTitle");
+        assert(heldHost?.isSwiping && heldAll && heldTitle, "the native Carousel owns the held contact");
+        const contentTravel = all.x - heldAll.x, titleTravel = title.x - heldTitle.x;
+        assert(contentTravel > 30, "content follows the held horizontal drag");
+        assert(titleTravel > 0 && titleTravel < contentTravel, "the title travels independently and slower than content");
+        await isRoute({ App: "People" });
+        await capture("people-panorama-held");
+        await page.evaluate(`(() => {
+          globalThis.__panoramaReleasedAt = null;
+          window.addEventListener("pointerup", () => {
+            if (globalThis.__panoramaReleasedAt === null) globalThis.__panoramaReleasedAt = performance.now();
+          }, { capture: true, once: true });
+          return true;
+        })()`);
+        const { frames, releasedAt } = await recordRelease(async () => {
+          const events = [];
+          for (let step = 1; step <= 6; step++) {
+            events.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
+            await sleep(16);
+          }
+          const beforeEnd = await page.evaluate("performance.now()");
+          events.push(touch("touchEnd"));
+          await Promise.all(events);
+          return (await page.evaluate("globalThis.__panoramaReleasedAt")) ?? beforeEnd;
+        });
+        await selected(1);
+        const destination = await control(element => element.name === "PeopleFavoritesList", "favorites list after release");
+        const settling = frames.filter(frame => frame.time > releasedAt && frame.host?.isSwiping && frame.favorites);
+        assert(settling.length >= 2, "native completion renders after the pointer has been released");
+        const x = settling.map(frame => frame.favorites.x);
+        assert(new Set(x.map(value => Math.round(value))).size >= 2, "release trace contains multiple actual completion positions");
+        near(named(await snapshot(), "PeoplePanorama-section-1").x, host.x, "favorites settles at the leading edge");
+        assert(destination.width > 200);
+        await capture("people-panorama-favorites");
+      } finally {
+        await page.resize(viewport.width, viewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === viewport.width && view.height === viewport.height;
+        }, "restore viewport after panorama release");
+      }
       await slide(1, 0);
       await slide(-1, 1);
       await slide(-1, 0);
