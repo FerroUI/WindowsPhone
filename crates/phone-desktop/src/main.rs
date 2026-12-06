@@ -2,6 +2,7 @@
 mod platform;
 use ferroui_controls::{AppBuilder, Application, Control, Window, WindowState};
 use ferroui_fonts_inter::AppBuilderExtension;
+use ferroui_progpu::ProGpuApplicationExtensions;
 use phone_fonts::PhoneFontBuilderExt;
 use phone_host::platform::{HostLifecycle, HostMode};
 use phone_native::NativeHost;
@@ -55,7 +56,7 @@ fn run() -> Result<(), String> {
     };
     let platform = Rc::new(DesktopPlatform::new(options.mode)?);
     let builder = platform::configure(AppBuilder::configure::<Application>(), options.backend)?;
-    builder.with_inter_font().with_phone_font().start(
+    builder.use_progpu().with_inter_font().with_phone_font().start(
         move |app, _| {
             phone_controls::install_theme(app);
             let host = match NativeHost::new(phone_native::storage::data_path(), platform.clone()) {
