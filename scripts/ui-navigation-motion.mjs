@@ -204,6 +204,7 @@ export async function verifyNavigationMotion(ctx) {
   const { page, check, state, snapshot, until, capture, button, centre, control,
     clickLabel, reveal, isRoute, output } = ctx;
   const original = await state();
+  const viewport = await snapshot();
   const fixture = structuredClone(original);
   Object.assign(fixture.settings, { lock_timeout: 0, reduced_motion: false, battery_saver: false,
     live_tiles: false, high_contrast: false, text_scale: 1, dark: true,
@@ -219,6 +220,12 @@ export async function verifyNavigationMotion(ctx) {
     type, touchPoints: type === "touchEnd" || type === "touchCancel" ? [] :
       [{ x: point[0], y: point[1], id: 0, radiusX: 2, radiusY: 2, force: 1 }],
   });
+  const startSwipe = async (from, first) => {
+    const s = sendTouch("touchStart", from);
+    const m = sendTouch("touchMove", first);
+    await s;
+    await m;
+  };
   const systemScroll = element => element.name === "SettingsSystemScroll";
   const rawClick = async element => {
     const point = centre(element);
@@ -328,6 +335,11 @@ export async function verifyNavigationMotion(ctx) {
   };
 
   try {
+    await page.resize(320, 740);
+    await until(async () => {
+      const view = await snapshot();
+      return view.width === 320 && view.height === 740;
+    }, "compact navigation motion viewport");
     await load(fixture);
     await check("Start and Apps held touch preview preserves the source and commits adjacent paired pages", async () => {
       const document = await state();
@@ -398,15 +410,13 @@ export async function verifyNavigationMotion(ctx) {
         // reverse live handoff. The wall clock is fixed; RAF remains real.
         let resting = await restingPage();
         let from = [resting.x + resting.width * 0.78, resting.y + 180];
-        await sendTouch("touchStart", from);
-        await sendTouch("touchMove", [from[0] - resting.width * 0.42, from[1]]);
+        await startSwipe(from, [from[0] - resting.width * 0.42, from[1]]);
         await sendTouch("touchEnd");
         await isRoute("Apps");
         resting = await restingPage();
         from = [resting.x + resting.width * 0.22, resting.y + 180];
         const frames = await record("metro-shell-live-start-handoff", async () => {
-          await sendTouch("touchStart", from);
-          await sendTouch("touchMove", [from[0] + resting.width * 0.42, from[1]]);
+          await startSwipe(from, [from[0] + resting.width * 0.42, from[1]]);
           await heldFrame("Apps", -1, resting);
           await capture("metro-shell-live-start-held");
           await sendTouch("touchEnd");
@@ -447,8 +457,7 @@ export async function verifyNavigationMotion(ctx) {
           // distance or minimum-flick threshold. Holding also drains velocity.
           const to = [from[0] - (kind === "return" ? 16 : resting.width * 0.42), from[1]];
           const frames = await record(`metro-shell-held-${kind}`, async () => {
-            await sendTouch("touchStart", from);
-            await sendTouch("touchMove", to);
+            await startSwipe(from, to);
             await heldFrame("Start", 1, resting);
             await sendTouch(kind === "return" ? "touchEnd" : "touchCancel");
           });
@@ -479,8 +488,7 @@ export async function verifyNavigationMotion(ctx) {
       await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
       try {
         const frames = await record("metro-shell-held-lock", async () => {
-          await sendTouch("touchStart", from);
-          await sendTouch("touchMove", to);
+          await startSwipe(from, to);
           await heldFrame("Start", 1, resting);
           await page.evaluate("phoneApp.lockPhone()");
           await sendTouch("touchEnd");
@@ -596,8 +604,7 @@ export async function verifyNavigationMotion(ctx) {
         await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
         try {
           const shell = await record(`metro-shell-held-${preference}`, async () => {
-            await sendTouch("touchStart", from);
-            await sendTouch("touchMove", to);
+            await startSwipe(from, to);
             await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
             await isRoute("Start");
             await sendTouch("touchEnd");
@@ -617,6 +624,11 @@ export async function verifyNavigationMotion(ctx) {
     await capture("metro-navigation-failure").catch(() => {});
     throw error;
   } finally {
+    await page.resize(viewport.width, viewport.height);
+    await until(async () => {
+      const view = await snapshot();
+      return view.width === viewport.width && view.height === viewport.height;
+    }, "restore viewport after navigation motion");
     if ((await snapshot()).elements.some(element => element.name === "LockScreen"))
       await clickLabel("Unlock");
     await load(original);

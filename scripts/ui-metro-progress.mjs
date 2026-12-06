@@ -147,35 +147,49 @@ export async function verifyMetroProgress(ctx) {
   await mock();
   try {
     await check("Weather loading renders original five-dot motion and releases it after the real SDK response", async () => {
-      await page.evaluate('phoneApp.openApp("Weather")');
-      await isRoute({ App: "Weather" });
-      await clickLabel("add city");
-      await edit("WeatherCitySearch", "Raciborz");
-      await clickLabel("search cities");
-      await clickLabel("Raciborz, Poland");
-      await pending("weather");
-      const { root } = await strip("WeatherProgress");
-      const observed = await frames(4600);
-      assert(observed.length >= 8, "the browser must render multiple activity frames");
-      assert(observed.every(frame => frame.root && frame.dots.length === 5),
-        "all five retained dots remain mounted throughout the pending operation");
-      for (let index = 0; index < 5; index++) {
-        const positions = observed.map(frame => frame.dots.find(dot => dot.name === `PhoneProgressDot${index}`).x);
-        assert(Math.max(...positions) - Math.min(...positions) > root.width * 0.65,
-          `dot ${index} must actually move across the rendered strip`);
-      }
+      const originalViewport = await snapshot();
+      await page.resize(320, 740);
       await until(async () => {
-        const {root, dots} = await strip("WeatherProgress");
-        return dots.filter(dot => dot.x > root.x + root.width * 0.2 && dot.x < root.x + root.width * 0.8).length >= 3;
-      }, "moving progress dots occupy the visible strip");
-      await capture("metro-progress-weather-moving");
-      assert.equal(await release("weather"), 1);
-      await until(async () => !!(await state()).app_data?.["phone.weather"]?.cities[0]?.forecast,
-        "the held weather response commits a forecast");
-      // The forecast replaces the welcome body and can move its footer below
-      // the viewport. Scroll the real page to inspect that retained idle slot.
-      await page.wheel(root.x + root.width / 2, root.y, 0, 10000);
-      await inactive("WeatherProgress");
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact weather progress viewport");
+      try {
+        await page.evaluate('phoneApp.openApp("Weather")');
+        await isRoute({ App: "Weather" });
+        await clickLabel("add city");
+        await edit("WeatherCitySearch", "Raciborz");
+        await clickLabel("search cities");
+        await clickLabel("Raciborz, Poland");
+        await pending("weather");
+        const { root } = await strip("WeatherProgress");
+        const observed = await frames(5200, 16);
+        assert(observed.length >= 8, "the browser must render multiple activity frames");
+        assert(observed.every(frame => frame.root && frame.dots.length === 5),
+          "all five retained dots remain mounted throughout the pending operation");
+        for (let index = 0; index < 5; index++) {
+          const positions = observed.map(frame => frame.dots.find(dot => dot.name === `PhoneProgressDot${index}`).x);
+          assert(Math.max(...positions) - Math.min(...positions) > root.width * 0.65,
+            `dot ${index} must actually move across the rendered strip`);
+        }
+        await until(async () => {
+          const {root, dots} = await strip("WeatherProgress");
+          return dots.filter(dot => dot.x > root.x + root.width * 0.2 && dot.x < root.x + root.width * 0.8).length >= 3;
+        }, "moving progress dots occupy the visible strip");
+        await capture("metro-progress-weather-moving");
+        assert.equal(await release("weather"), 1);
+        await until(async () => !!(await state()).app_data?.["phone.weather"]?.cities[0]?.forecast,
+          "the held weather response commits a forecast");
+        // The forecast replaces the welcome body and can move its footer below
+        // the viewport. Scroll the real page to inspect that retained idle slot.
+        await page.wheel(root.x + root.width / 2, root.y, 0, 10000);
+        await inactive("WeatherProgress");
+      } finally {
+        await page.resize(originalViewport.width, originalViewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === originalViewport.width && view.height === originalViewport.height;
+        }, "restore viewport after weather progress check");
+      }
     });
 
     await check("Reduced-motion podcast activity stays static, survives app switching and clears on completion", async () => {

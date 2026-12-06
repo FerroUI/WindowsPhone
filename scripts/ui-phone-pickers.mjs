@@ -91,7 +91,8 @@ export async function verifyPhonePickers(ctx) {
   };
   const ownerMonth=async()=>named(await snapshot(),"PART_MonthTextBlock")?.text;
   const rawClick=async element=>{
-    const point=centre(element);await page.mouseMove(...point);await page.mouseDown(...point);await page.mouseUp(...point);
+    const point=centre(element);await page.mouseMove(...point);
+    const down=page.mouseDown(...point);const up=page.mouseUp(...point);await down;await up;
   };
   const wheel=async name=>{
     const view=await snapshot(),selector=named(view,name);
@@ -295,6 +296,8 @@ export async function verifyPhonePickers(ctx) {
     });
 
     await check("phone picker renders original signed swivel entrance and closing poses",async()=>{
+      await page.resize(320,500);
+      await until(async()=>{const view=await snapshot();return view.width===320&&view.height===500;},"compact swivel picker viewport");
       const animated=structuredClone(fixture);animated.settings.reduced_motion=false;
       await load(animated);await app("Alarms");await clickLabel("add");
       const input=await revealName("AlarmTimePicker");
@@ -305,7 +308,7 @@ export async function verifyPhonePickers(ctx) {
       await rawClick(named(await snapshot(),"HardwareBack"));
       await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
       let entering, leaving, entrance = [], exit = [];
-      for (let attempt = 0; attempt < 5; attempt++) {
+      for (let attempt = 0; attempt < 8; attempt++) {
         const e=await motionFrames(()=>rawClick(input), true);
         const ePoses=e.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
         if (!entering || ePoses.some(surface=>surface.projection.angleX<-1)) { entering = e; entrance = ePoses; }
