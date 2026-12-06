@@ -387,19 +387,11 @@ async function openApps() {
         return { first, second, viewport };
       }, "stable, fully visible All apps command");
       const [x, y] = centre(settled.second);
-      let pressed;
       await page.mouseMove(x, y);
       await renderedFrame();
       await page.mouseDown(x, y);
-      try {
-        // Send one complete native click with a rendered pressed frame. Wait one
-        // animation frame rather than two so software WebGPU never holds past
-        // gesture thresholds before release.
-        await page.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
-        pressed = (await snapshot()).elements.find(element => element.name === "AllApps");
-      } finally {
-        await page.mouseUp(x, y);
-      }
+      await page.mouseUp(x, y);
+      const pressed = (await snapshot()).elements.find(element => element.name === "AllApps");
       try {
         await isRoute("Apps");
       } catch (error) {
