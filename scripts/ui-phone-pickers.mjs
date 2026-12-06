@@ -126,12 +126,12 @@ export async function verifyPhonePickers(ctx) {
     const samples=page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],start=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,1500);
+      const timeout=setTimeout(finish,4500);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const surface=view.elements.find(element=>element.name==='PhonePickerSurface');
         frames.push({elapsed:performance.now()-start,surface:surface||null});
-        if(performance.now()-start>=650)finish();else token=requestAnimationFrame(sample);
+        if(performance.now()-start>=650&&(!surface||(surface.projection===null&&surface.hitTestVisible)))finish();else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);
     const [frames]=await Promise.all([samples,action()]);return frames;

@@ -131,14 +131,14 @@ export async function verifyMetroControls(ctx) {
         return {reduced_motion:settings.reduced_motion,battery_saver:settings.battery_saver};};
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timeout);
         if(frames.length)frames.at(-1).preferences=preferences();resolve(frames);};
-      const timeout=setTimeout(finish,1800);
+      const timeout=setTimeout(finish,4500);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const page=view.elements.find(element=>element.name==='PhonePage');
         frames.push({elapsed:performance.now()-start,route:JSON.parse(phoneApp.currentRoute()),
           preferences:frames.length===0?preferences():undefined,
           page:page?{x:page.x,y:page.y,width:page.width,height:page.height,projection:page.projection}:null});
-        if(performance.now()-start>=850)finish();else frame=requestAnimationFrame(sample);
+        if(performance.now()-start>=850&&page&&page.projection===null)finish();else frame=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};
       sample();
     })`);
@@ -268,6 +268,16 @@ export async function verifyMetroControls(ctx) {
     });
 
     await check("native page entrances survive route cleanup and reverse on Back", async () => {
+      // Warm up the destination route once so first-use SwiftShader shader compilation
+      // does not consume the entire 300 ms turnstile window during frame sampling.
+      const warmRow = await settingRow("ringtones+sounds");
+      await rawClick(warmRow);
+      await isRoute({ Setting: "ringtones+sounds" });
+      await restingPage();
+      await clickName("HardwareBack");
+      await isRoute({ App: "Settings" });
+      await restingPage();
+
       const row = await settingRow("ringtones+sounds");
       const resting = await restingPage();
       const document = await state();

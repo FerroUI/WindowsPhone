@@ -62,7 +62,7 @@ export async function verifyLiveTiles(ctx) {
       // No navigation, pointer/keyboard input, data change, minute rollover or
       // resize occurs between these observations; only host_tick can update it.
       await tick(base+3);
-      assert.deepEqual(await cells(),before,"A partial four-second bucket must retain all six cells");
+      assert.deepEqual(await until(cells,"six mounted People cells after partial tick"),before,"A partial four-second bucket must retain all six cells");
       await tick(base+4);
       await until(async()=>{
         const after=await cells();
@@ -84,7 +84,7 @@ export async function verifyLiveTiles(ctx) {
         await settled();
         const still=await until(cells,`People cells with ${setting} preference`);
         await tick(base+8);
-        assert.deepEqual(await cells(),still,`${setting} must suspend the live tile clock`);
+        assert.deepEqual(await until(cells,`People cells after ${setting} tick`),still,`${setting} must suspend the live tile clock`);
         await tick(base+4);
       }
     });

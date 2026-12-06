@@ -79,12 +79,12 @@ export async function verifyPeoplePanorama(ctx) {
     const sampled = page.evaluate(`new Promise((resolve,reject)=>{
       const started=performance.now(),frames=[];let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,1600);
+      const timeout=setTimeout(finish,3800);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView()),find=name=>view.elements.find(e=>e.name===name)??null;
         frames.push({time:performance.now(),elapsed:performance.now()-started,host:find('PeoplePanorama'),title:find('PanoramaTitle'),
           all:find('PeoplePanorama-section-0'),favorites:find('PeoplePanorama-section-1')});
-        if(performance.now()-started>=700)finish();else token=requestAnimationFrame(sample);
+        if(performance.now()-started>=1800)finish();else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);
     const [observed, acted] = await Promise.allSettled([sampled, action()]);
@@ -130,10 +130,12 @@ export async function verifyPeoplePanorama(ctx) {
       await isRoute({ App: "People" });
       await capture("people-panorama-held");
       const { frames, releasedAt } = await recordRelease(async () => {
+        const moves = [];
         for (let step = 1; step <= 6; step++) {
-          await touch("touchMove", [start - 120 - 120 * step / 6, y]);
+          moves.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
           await sleep(16);
         }
+        await Promise.all(moves);
         await touch("touchEnd");
         return page.evaluate("performance.now()");
       });

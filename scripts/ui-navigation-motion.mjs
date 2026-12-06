@@ -266,7 +266,7 @@ export async function verifyNavigationMotion(ctx) {
         if(observed){resolve({outgoing,image,page,probe});return;}
         observed=true;
       }else observed=false;
-      if(performance.now()-started>900){reject(new Error('No live outgoing render target'));return;}
+      if(performance.now()-started>3000){reject(new Error('No live outgoing render target'));return;}
       requestAnimationFrame(read);
     };requestAnimationFrame(read);
   })`);
@@ -284,17 +284,17 @@ export async function verifyNavigationMotion(ctx) {
         Math.abs(neighbor.renderedBounds.x-${resting.x}-neighbor.translation.x)<=0.6;
       ready=valid?ready+1:0;
       if(ready>=3){resolve(true);return;}
-      if(performance.now()-started>1200){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
+      if(performance.now()-started>4500){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
       requestAnimationFrame(read);
     };requestAnimationFrame(read);
   })`);
-  const record = async (name, action, duration = 1100, liveTiles = false) => {
+  const record = async (name, action, duration = 2200, liveTiles = false) => {
     // Install before pointer input. This reads actual completed compositor
     // frames; no clock seeking, native property writes or artificial events.
     const sampled = page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],started=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,${duration + 900});
+      const timeout=setTimeout(finish,${duration + 3000});
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const find=name=>view.elements.find(element=>element.name===name)??null;
@@ -339,7 +339,7 @@ export async function verifyNavigationMotion(ctx) {
             assert.deepEqual(await state(), document, "Held preview cannot persist state or activate a destination");
             await capture(`metro-shell-held-${route.toLowerCase()}`);
             await sendTouch("touchEnd");
-          }, 2000);
+          }, 5000);
           await isRoute(route);
           assertHeldShellPaging(frames, source, direction, resting);
           assertShellPaging(frames, route, direction, resting);

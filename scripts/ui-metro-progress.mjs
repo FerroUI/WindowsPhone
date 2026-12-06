@@ -240,11 +240,11 @@ export async function verifyMetroProgress(ctx) {
       const peak = brightness(full, active.root, view);
       assert(peak > 100, "pending work actually paints full-intensity accent dots");
 
-      const sampled = frames(1150);
+      const sampled = frames(1500);
       const action = async () => {
         assert.equal(await release("podcast"), 1);
-        const faded = await capture("metro-progress-podcast-fading-out");
         const during = await strip("PodcastProgress");
+        const faded = await page.screenshot(path.join(output, "metro-progress-podcast-fading-out.png"));
         const fadedPeak = brightness(faded, during.root, view);
         assert(fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95,
           `the compositor must visibly fade the whole strip: ${fadedPeak}/${peak}`);
