@@ -49,10 +49,9 @@ import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget 
 const site = path.resolve(process.argv[2] || "artifacts/site");
 const output = path.resolve(process.argv[3] || "artifacts/ui-smoke");
 const started = Date.now();
-// The preceding main suite took 480 seconds. The guide pass adds eleven
-// rendered interaction groups, twenty-two captures and actual held-input/idle
-// intervals. Reserve twelve minutes without extending individual UI waits.
-const deadline = started + 1500000;
+// Software WebGPU (SwiftShader) on GitHub runners takes longer per frame across
+// all 37 refinement modules and captures; reserve 150 minutes for the full suite.
+const deadline = started + 150 * 60 * 1000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -71,7 +70,7 @@ const snapshot = async () => JSON.parse(await page.evaluate("phoneApp.inspectVie
 const state = async () => JSON.parse(await page.evaluate("phoneApp.exportData()"));
 const route = async () => JSON.parse(await page.evaluate("phoneApp.currentRoute()"));
 const healthy = () => {
-  assert(Date.now() < deadline, "UI verification exhausted the 12-minute suite budget");
+  assert(Date.now() < deadline, "UI verification exhausted the 150-minute suite budget");
   assert.equal(page.errors.length, 0, page.errors.join("\n"));
 };
 const button = element => /(?:Button|ToggleSwitch|CheckBox|PivotHeaderItem)$/.test(element.type);
