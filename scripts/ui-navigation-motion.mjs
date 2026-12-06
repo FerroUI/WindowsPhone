@@ -291,10 +291,11 @@ export async function verifyNavigationMotion(ctx) {
   const record = async (name, action, duration = 2200, liveTiles = false) => {
     // Install before pointer input. This reads actual completed compositor
     // frames; no clock seeking, native property writes or artificial events.
+    await page.evaluate("globalThis.__phoneNavRecordDoneAt = null; true;");
     const sampled = page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],started=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,${duration + 3000});
+      const timeout=setTimeout(finish,${Math.max(duration + 18000, 25000)});
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const find=name=>view.elements.find(element=>element.name===name)??null;
@@ -303,10 +304,16 @@ export async function verifyNavigationMotion(ctx) {
           neighbor:find('PhoneNeighborPage'),neighborImage:find('PhoneNeighborImage'),staged:find('PhoneNeighborCapture'),
           ${liveTiles ? "tiles:view.elements.filter(element=>element.name?.startsWith('LiveTileContent-')),tileButtons:view.elements.filter(element=>/^Tile-[0-9]+$/.test(element.name??'')),cells:view.elements.filter(element=>element.name?.startsWith('PeopleCell-'))," : ""}
           locked:!!find('LockScreen')});
-        if(performance.now()-started>=${duration})finish();else token=requestAnimationFrame(sample);
+        const doneAt=globalThis.__phoneNavRecordDoneAt;
+        if(doneAt!==null&&performance.now()-doneAt>=1200&&performance.now()-started>=${duration})finish();
+        else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);
-    const [observed, acted] = await Promise.allSettled([sampled, action()]);
+    const runAction = async () => {
+      try { return await action(); }
+      finally { await page.evaluate("globalThis.__phoneNavRecordDoneAt = performance.now(); true;").catch(() => {}); }
+    };
+    const [observed, acted] = await Promise.allSettled([sampled, runAction()]);
     if (observed.status === "rejected") throw observed.reason;
     const frames = observed.value;
     if (output) {

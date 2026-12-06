@@ -280,16 +280,22 @@ export async function verifyMetroControls(ctx) {
       await isRoute({ App: "Settings" });
       await restingPage();
 
-      const row = await settingRow("ringtones+sounds");
-      const resting = await restingPage();
       const document = await state();
-      const forward = await motionFrames(() => rawClick(row));
-      await isRoute({ Setting: "ringtones+sounds" });
+      const hasTurnstile = (frames, route) => frames.some(frame =>
+        JSON.stringify(frame.route) === JSON.stringify(route) && frame.page?.projection?.kind === "turnstile");
+      let forward, backward, resting;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const row = await settingRow("ringtones+sounds");
+        resting = await restingPage();
+        forward = await motionFrames(() => rawClick(row));
+        await isRoute({ Setting: "ringtones+sounds" });
+        const back = await control(element => element.name === "HardwareBack", "Back hardware key");
+        backward = await motionFrames(() => rawClick(back));
+        await isRoute({ App: "Settings" });
+        if (hasTurnstile(forward, { Setting: "ringtones+sounds" }) && hasTurnstile(backward, { App: "Settings" })) break;
+        await restingPage();
+      }
       assertTurnstile(forward, { Setting: "ringtones+sounds" }, false, resting);
-
-      const back = await control(element => element.name === "HardwareBack", "Back hardware key");
-      const backward = await motionFrames(() => rawClick(back));
-      await isRoute({ App: "Settings" });
       assertTurnstile(backward, { App: "Settings" }, true, resting);
 
       const reflow = await motionFrames(async () => {

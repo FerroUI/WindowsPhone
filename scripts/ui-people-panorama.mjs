@@ -129,15 +129,23 @@ export async function verifyPeoplePanorama(ctx) {
       assert(titleTravel > 0 && titleTravel < contentTravel, "the title travels independently and slower than content");
       await isRoute({ App: "People" });
       await capture("people-panorama-held");
+      await page.evaluate(`(() => {
+        globalThis.__panoramaReleasedAt = null;
+        window.addEventListener("pointerup", () => {
+          if (globalThis.__panoramaReleasedAt === null) globalThis.__panoramaReleasedAt = performance.now();
+        }, { capture: true, once: true });
+        return true;
+      })()`);
       const { frames, releasedAt } = await recordRelease(async () => {
         const events = [];
         for (let step = 1; step <= 6; step++) {
           events.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
           await sleep(16);
         }
+        const beforeEnd = await page.evaluate("performance.now()");
         events.push(touch("touchEnd"));
         await Promise.all(events);
-        return page.evaluate("performance.now()");
+        return (await page.evaluate("globalThis.__panoramaReleasedAt")) ?? beforeEnd;
       });
       await selected(1);
       const destination = await control(element => element.name === "PeopleFavoritesList", "favorites list after release");

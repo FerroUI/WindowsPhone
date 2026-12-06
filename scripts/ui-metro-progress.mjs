@@ -104,8 +104,9 @@ export async function verifyMetroProgress(ctx) {
     }
     return { root, dots };
   }, `${name} renders five phone activity dots`);
-  const frames = duration => page.evaluate(`new Promise((resolve, reject) => {
+  const frames = (duration, minFrames = 8) => page.evaluate(`new Promise((resolve, reject) => {
     const start = performance.now(), frames = [];
+    const maxDuration = ${duration} + 12000;
     const sample = () => {
       try {
         const view = JSON.parse(phoneApp.inspectView());
@@ -113,7 +114,8 @@ export async function verifyMetroProgress(ctx) {
         const dots = view.elements.filter(element => /^PhoneProgressDot[0-4]$/.test(element.name))
           .map(element => ({name: element.name, x: element.x, y: element.y, width: element.width, height: element.height, opacity: element.opacity}));
         frames.push({elapsed: performance.now() - start, root, dots});
-        if (performance.now() - start >= ${duration}) resolve(frames);
+        const elapsed = performance.now() - start;
+        if ((elapsed >= ${duration} && frames.length >= ${minFrames}) || elapsed >= maxDuration) resolve(frames);
         else requestAnimationFrame(sample);
       } catch (error) { reject(error); }
     };

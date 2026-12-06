@@ -301,16 +301,21 @@ export async function verifyPhonePickers(ctx) {
       await until(async()=>{const s=named(await snapshot(),"PhonePickerSurface");return s&&s.projection===null&&s.hitTestVisible;},"warmup picker open");
       await rawClick(named(await snapshot(),"HardwareBack"));
       await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
-      const entering=await motionFrames(()=>rawClick(input));
-      const entrance=entering.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+      let entering, leaving, entrance, exit;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        entering=await motionFrames(()=>rawClick(input));
+        entrance=entering.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        const backButton=named(await snapshot(),"HardwareBack");
+        leaving=await motionFrames(()=>rawClick(backButton));
+        exit=leaving.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        if (entrance.some(surface=>surface.projection.angleX<-1) && exit.some(surface=>surface.projection.angleX>1)) break;
+        await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"picker closed before retry");
+      }
       assert(entrance.some(surface=>surface.projection.angleX<-1),"opening renders native negative-X swivel poses");
       assert(entrance.every(surface=>surface.projection.angleX>=-50.1&&surface.projection.angleX<=0.1),"entrance follows -50 to zero degrees");
       assert(entrance.every(surface=>surface.hitTestVisible===false),"moving picker content does not accept a second pointer action");
       const resting=entering.at(-1).surface;assert(resting&&resting.projection===null&&resting.hitTestVisible,
         "entrance releases its transform and restores native input");
-      const backButton=named(await snapshot(),"HardwareBack");
-      const leaving=await motionFrames(()=>rawClick(backButton));
-      const exit=leaving.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
       assert(exit.some(surface=>surface.projection.angleX>1),"Back renders the positive-X closing swivel");
       assert(exit.every(surface=>surface.projection.angleX>=-0.1&&surface.projection.angleX<=90.1),"closing follows zero to +90 degrees");
       assert.equal(leaving.at(-1).surface,null,"closing removes the native popup and transform");

@@ -4,7 +4,7 @@ import { buttonLabelMatches } from "./ui-input-geometry.mjs";
 // Controlled local fixtures; every workflow mutation below is native pointer or
 // keyboard input. No call, SMS, email, clipboard, camera or permission action runs.
 export async function verifySystemRefinements(ctx) {
-  const {page,check,state,snapshot,until,capture,button,centre,control,
+  const {page,check,state,snapshot,until,capture,button,centre,control,rawControl,
     clickName,clickLabel,textPresent,reveal,edit,home,isRoute}=ctx;
   const original=await state();
   const fixture=structuredClone(original);
@@ -88,23 +88,27 @@ export async function verifySystemRefinements(ctx) {
   await load(fixture);
   try {
     await check("native hardware volume separates ringer and media with stable mute",async()=>{
+      const fastClick = async label => {
+        const target = await rawControl(element => button(element) && element.automationName === label, label);
+        await page.click(...centre(target));
+      };
       await clickLabel("Volume up");
       await until(async()=>(await state()).settings.ringer_volume===6,"ringer increment");
       assert.equal((await state()).settings.volume,19);
-      await clickLabel("Expand volume controls");
-      await clickLabel("Mute ringer + notifications");
+      await fastClick("Expand volume controls");
+      await fastClick("Mute ringer + notifications");
       await until(async()=>(await state()).settings.sounds===false,"ringer muted");
       assert.equal((await state()).settings.media_muted,false);
-      await clickLabel("Unmute ringer + notifications");
-      await clickLabel("Mute media + apps");
+      await fastClick("Unmute ringer + notifications");
+      await fastClick("Mute media + apps");
       await until(async()=>(await state()).settings.media_muted===true,"media muted");
       await capture("system-volume-expanded-muted");
       const muted=await state();
       assert.equal(muted.settings.volume,19,"template reconciliation must preserve stored media volume");
       assert.equal(muted.settings.ringer_volume,6);
       assert.equal(muted.settings.sounds,true);
-      await clickLabel("Unmute media + apps");
-      await clickLabel("Close volume controls");
+      await fastClick("Unmute media + apps");
+      await fastClick("Close volume controls");
     });
 
     await check("native accessibility preferences and lock detail selection persist",async()=>{
