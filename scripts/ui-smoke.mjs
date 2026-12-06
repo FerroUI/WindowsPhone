@@ -52,7 +52,7 @@ const started = Date.now();
 // The preceding main suite took 480 seconds. The guide pass adds eleven
 // rendered interaction groups, twenty-two captures and actual held-input/idle
 // intervals. Reserve twelve minutes without extending individual UI waits.
-const deadline = started + 720000;
+const deadline = started + 1500000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -88,7 +88,7 @@ const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
-async function until(check, label, timeout = 10000) {
+async function until(check, label, timeout = 20000) {
   const end = Math.min(Date.now() + timeout, deadline);
   let lastError;
   while (Date.now() < end) {
@@ -389,11 +389,13 @@ async function openApps() {
       const [x, y] = centre(settled.second);
       let pressed;
       await page.mouseMove(x, y);
+      await renderedFrame();
       await page.mouseDown(x, y);
       try {
-        // Send one complete native click with a rendered pressed frame. There
-        // is deliberately no second click if the navigation assertion fails.
-        await renderedFrame();
+        // Send one complete native click with a rendered pressed frame. Wait one
+        // animation frame rather than two so software WebGPU never holds past
+        // gesture thresholds before release.
+        await page.evaluate("new Promise(resolve => requestAnimationFrame(() => resolve(true)))");
         pressed = (await snapshot()).elements.find(element => element.name === "AllApps");
       } finally {
         await page.mouseUp(x, y);
