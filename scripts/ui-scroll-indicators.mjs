@@ -192,13 +192,14 @@ export async function verifyScrollIndicators(ctx) {
       // The native velocity tracker treats a 40 ms gap as a stopped finger.
       // Pipeline touchMove dispatch so slow SwiftShader repaints cannot insert
       // >40 ms gaps between physical flick samples before release.
-      const moves = [];
+      const events = [];
       for (let step = 1; step <= 8; step++) {
         await new Promise(resolve => setTimeout(resolve, 12));
-        moves.push(touch("touchMove", [[x, y - distance * step / 8]]));
+        events.push(touch("touchMove", [[x, y - distance * step / 8]]));
       }
-      await Promise.all(moves);
-      await touch("touchEnd");
+      await new Promise(resolve => setTimeout(resolve, 12));
+      events.push(touch("touchEnd"));
+      await Promise.all(events);
       const inertia = await page.evaluate("globalThis.__phoneScrollIndicatorFlickProbe.result");
       if (output) {
         await mkdir(output, { recursive: true });

@@ -87,7 +87,7 @@ const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
-async function until(check, label, timeout = 20000) {
+async function until(check, label, timeout = 30000) {
   const end = Math.min(Date.now() + timeout, deadline);
   let lastError;
   while (Date.now() < end) {
@@ -96,7 +96,8 @@ async function until(check, label, timeout = 20000) {
       const result = await check();
       if (result) return result;
     } catch (error) { lastError = error; }
-    await sleep(75);
+    await page.evaluate("new Promise(r => document.visibilityState === 'visible' ? requestAnimationFrame(() => setTimeout(r, 50)) : setTimeout(r, 75))")
+      .catch(() => sleep(75));
   }
   // The shared suite deadline can end the loop before this action's own
   // timeout. Report that budget exhaustion instead of a missing UI control.
@@ -708,6 +709,7 @@ try {
     clickName, clickLabel, clickText, textPresent, reveal, edit, home, isRoute, reload };
   // These modules restore isolated fixtures in finally. Collect their independent
   // failures in one opt-in run, while keeping every assertion a publication gate.
+  const desktopViewport = await page.evaluate("({ width: innerWidth, height: innerHeight })");
   const refinementFailures = [];
   for (const verify of [verifySwitcher, verifyHardwareCamera, verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
     verifyAlarmRefinements, verifyMetroControls, verifyApplicationBarOpacity, verifyApplicationBarGestures, verifyScrollIndicators, verifyPhotosGestures, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
@@ -720,6 +722,18 @@ try {
       results.refinementFailures = refinementFailures;
       console.error(`FAIL ${verify.name}: ${error.stack || error}`);
       if (page.errors.length || Date.now() >= deadline) throw error;
+    } finally {
+      // Ensure a slow ResizeObserver or touch-emulation teardown never leaks a
+      // narrow mobile viewport into subsequent desktop refinement modules.
+      await page.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
+      const current = await snapshot().catch(() => null);
+      if (!current || current.width !== desktopViewport.width || current.height !== desktopViewport.height) {
+        await page.resize(desktopViewport.width, desktopViewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === desktopViewport.width && view.height === desktopViewport.height;
+        }, "desktop viewport restored between refinement modules");
+      }
     }
   }
   await check("narrow viewport and trusted touch navigation", async () => {

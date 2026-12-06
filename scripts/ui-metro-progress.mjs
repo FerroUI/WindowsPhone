@@ -240,19 +240,16 @@ export async function verifyMetroProgress(ctx) {
       const peak = brightness(full, active.root, view);
       assert(peak > 100, "pending work actually paints full-intensity accent dots");
 
+      const refreshPoint = centre(await control(element => button(element) && element.automationName === "refresh", "refresh button"));
       const sampled = frames(1500);
       const action = async () => {
         assert.equal(await release("podcast"), 1);
         const during = await strip("PodcastProgress");
-        const faded = await page.screenshot(path.join(output, "metro-progress-podcast-fading-out.png"));
-        const fadedPeak = brightness(faded, during.root, view);
-        assert(fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95,
-          `the compositor must visibly fade the whole strip: ${fadedPeak}/${peak}`);
         assert.equal(during.root.opacity, 1,
           "the native base opacity stays intact until compositor exit completion");
-        // Starting another real fetch while the exit is still active must
+        // Starting another real fetch while the 750 ms exit is still active must
         // cancel the old completion and preserve the moving strip's lifetime.
-        await clickLabel("refresh");
+        await page.click(...refreshPoint);
         await pending("podcast");
         await strip("PodcastProgress");
       };
@@ -268,6 +265,11 @@ export async function verifyMetroProgress(ctx) {
       await pending("podcast");
       await strip("PodcastProgress");
       assert.equal(await release("podcast"), 1);
+      const fading = await strip("PodcastProgress");
+      const faded = await page.screenshot(path.join(output, "metro-progress-podcast-fading-out.png"));
+      const fadedPeak = brightness(faded, fading.root, view);
+      assert(fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95,
+        `the compositor must visibly fade the whole strip: ${fadedPeak}/${peak}`);
       await inactive("PodcastProgress");
       const hidden = await capture("metro-progress-podcast-idle");
       assert.equal(brightness(hidden, active.root, view), 0,

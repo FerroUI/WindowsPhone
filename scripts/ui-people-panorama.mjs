@@ -130,13 +130,13 @@ export async function verifyPeoplePanorama(ctx) {
       await isRoute({ App: "People" });
       await capture("people-panorama-held");
       const { frames, releasedAt } = await recordRelease(async () => {
-        const moves = [];
+        const events = [];
         for (let step = 1; step <= 6; step++) {
-          moves.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
+          events.push(touch("touchMove", [start - 120 - 120 * step / 6, y]));
           await sleep(16);
         }
-        await Promise.all(moves);
-        await touch("touchEnd");
+        events.push(touch("touchEnd"));
+        await Promise.all(events);
         return page.evaluate("performance.now()");
       });
       await selected(1);

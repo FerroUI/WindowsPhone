@@ -295,6 +295,12 @@ export async function verifyPhonePickers(ctx) {
       const animated=structuredClone(fixture);animated.settings.reduced_motion=false;
       await load(animated);await app("Alarms");await clickLabel("add");
       const input=await revealName("AlarmTimePicker");
+      // Warm up one open/Back cycle so SwiftShader does not compile the closing
+      // Rotate3DTransform pipeline during the 200 ms closing swivel window.
+      await rawClick(input);
+      await until(async()=>{const s=named(await snapshot(),"PhonePickerSurface");return s&&s.projection===null&&s.hitTestVisible;},"warmup picker open");
+      await rawClick(named(await snapshot(),"HardwareBack"));
+      await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
       const entering=await motionFrames(()=>rawClick(input));
       const entrance=entering.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
       assert(entrance.some(surface=>surface.projection.angleX<-1),"opening renders native negative-X swivel poses");
@@ -302,7 +308,8 @@ export async function verifyPhonePickers(ctx) {
       assert(entrance.every(surface=>surface.hitTestVisible===false),"moving picker content does not accept a second pointer action");
       const resting=entering.at(-1).surface;assert(resting&&resting.projection===null&&resting.hitTestVisible,
         "entrance releases its transform and restores native input");
-      const leaving=await motionFrames(async()=>rawClick(named(await snapshot(),"HardwareBack")));
+      const backButton=named(await snapshot(),"HardwareBack");
+      const leaving=await motionFrames(()=>rawClick(backButton));
       const exit=leaving.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
       assert(exit.some(surface=>surface.projection.angleX>1),"Back renders the positive-X closing swivel");
       assert(exit.every(surface=>surface.projection.angleX>=-0.1&&surface.projection.angleX<=90.1),"closing follows zero to +90 degrees");

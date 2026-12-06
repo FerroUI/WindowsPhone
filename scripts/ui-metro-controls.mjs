@@ -119,7 +119,8 @@ export async function verifyMetroControls(ctx) {
   };
   const restingPage = () => until(async () => {
     const page = named(await snapshot(), "PhonePage");
-    return page?.projection === null && page.opacity === 1 ? page : undefined;
+    return page?.projection === null && page.opacity === 1 &&
+      Math.abs((page.renderedBounds?.width ?? page.width) - page.width) <= 0.6 ? page : undefined;
   }, "Native PhonePage projection has settled and detached");
   // Register a frame observer before real input, so CDP round trips and the
   // click helper's normal delay cannot hide a short entrance. This only reads
@@ -224,6 +225,7 @@ export async function verifyMetroControls(ctx) {
     await load(fixture);
     await check("Metro application bar reveals labels without moving page content", async () => {
       await app("Alarms");
+      await restingPage();
       await stable(element => element.name === "AppBarMore", "Alarms ellipsis");
       const before = await snapshot();
       const bar = named(before, "PhoneApplicationBar");

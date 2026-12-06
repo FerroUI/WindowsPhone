@@ -63,8 +63,10 @@ export async function verifyConnectedApps(ctx) {
       try{
         await page.resize(320,740);await until(async()=>(await snapshot()).width===320,'320-pixel phone layout');
         await clickLabel('edit');await edit('FormField2','12345678901234567890');await clickLabel('save');
-        const narrow=await snapshot();const code=narrow.elements.find(element=>element.name==='WalletBarcode');const phone=narrow.elements.find(element=>element.name==='PhoneScreen');
-        assert(code&&phone&&code.x>=phone.x&&code.x+code.width<=phone.x+phone.width,'full 20-character barcode fits narrow phone');
+        await until(async()=>{
+          const narrow=await snapshot();const code=narrow.elements.find(element=>element.name==='WalletBarcode');const phone=narrow.elements.find(element=>element.name==='PhoneScreen');
+          return code&&phone&&code.x>=phone.x&&code.x+code.width<=phone.x+phone.width;
+        },'full 20-character barcode fits narrow phone');
         await capture('wallet-narrow-barcode');await launch(wallet);await clickLabel('archived');
         await until(async()=>{const header=(await snapshot()).elements.find(element=>element.automationName==='archived');return header?.hit;},'selected archived header remains reachable');
         await capture('wallet-narrow-pivot');
