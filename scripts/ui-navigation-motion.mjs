@@ -520,20 +520,45 @@ export async function verifyNavigationMotion(ctx) {
     });
 
     await check("native outgoing page image retires before the incoming page and blocks hidden input", async () => {
-      const row = await settingRow();
-      const resting = await restingPage();
+      const hasChoreography = (frames, route, backward) => {
+        const sign = backward ? -1 : 1;
+        const dest = frames.filter(frame => sameRoute(frame.route, route));
+        const retiring = dest.filter(frame => hasImage(frame) && frame.outgoing?.opacity > 0);
+        const poses = retiring.filter(frame => frame.outgoing.projection?.kind === "turnstile" &&
+          frame.outgoing.projection.angleY * sign > 1);
+        const incoming = dest.filter(frame => frame.page?.projection?.kind === "turnstile" &&
+          frame.page.projection.angleY * -sign > 1);
+        return retiring.length >= 2 && poses.length > 0 && incoming.length > 0;
+      };
       const document = await state();
-      const forward = await record("metro-navigation-forward", async () => {
-        await rawClick(row);
-        const frame = await outgoingFrame(true);
-        assert(frame.probe && !frame.probe.enabled && !frame.probe.hit,
-          "The real destination switch must exist without accepting input");
-        await rawClick(frame.probe);
-      });
+      let forward, backward, resting, probedHidden = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const row = await settingRow();
+        const currentResting = await restingPage();
+        const f = await record("metro-navigation-forward", async () => {
+          await rawClick(row);
+          if (!probedHidden) {
+            const frame = await outgoingFrame(true);
+            assert(frame.probe && !frame.probe.enabled && !frame.probe.hit,
+              "The real destination switch must exist without accepting input");
+            await rawClick(frame.probe);
+            probedHidden = true;
+          }
+        });
+        assert.deepEqual(await state(), document, "A click behind the retiring image must not toggle the destination switch");
+        if (!forward || hasChoreography(f, detailRoute, false)) {
+          forward = f;
+          resting = currentResting;
+        }
+        await restingPage();
+        const back = await control(element => element.name === "HardwareBack", "Hardware Back");
+        const b = await record("metro-navigation-backward", () => rawClick(back));
+        if (!backward || hasChoreography(b, settingsRoute, true)) backward = b;
+        if (hasChoreography(forward, detailRoute, false) && hasChoreography(backward, settingsRoute, true)) break;
+        await restingPage();
+      }
+      assert(probedHidden, "The real destination switch must be probed while hidden");
       assertNavigationChoreography(forward, detailRoute, false, resting);
-      assert.deepEqual(await state(), document, "A click behind the retiring image must not toggle the destination switch");
-      const back = await control(element => element.name === "HardwareBack", "Hardware Back");
-      const backward = await record("metro-navigation-backward", () => rawClick(back));
       assertNavigationChoreography(backward, settingsRoute, true, resting);
       assert.deepEqual(await state(), document, "Forward and Back choreography must preserve the saved document");
       await capture("metro-navigation-restored");

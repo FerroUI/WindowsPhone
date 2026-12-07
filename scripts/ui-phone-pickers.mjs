@@ -307,17 +307,23 @@ export async function verifyPhonePickers(ctx) {
       await until(async()=>{const s=named(await snapshot(),"PhonePickerSurface");return s&&s.projection===null&&s.hitTestVisible;},"warmup picker open");
       await rawClick(named(await snapshot(),"HardwareBack"));
       await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
+      await frame();
       let entering, leaving, entrance = [], exit = [];
+      const validEntrance = poses => poses.some(s => s.projection.angleX < -1) &&
+        poses.every(s => s.projection.angleX >= -50.1 && s.projection.angleX <= 0.1);
+      const validExit = poses => poses.some(s => s.projection.angleX > 1) &&
+        poses.every(s => s.projection.angleX >= -0.1 && s.projection.angleX <= 90.1);
       for (let attempt = 0; attempt < 8; attempt++) {
         const e=await motionFrames(()=>rawClick(input), true);
         const ePoses=e.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
-        if (!entering || ePoses.some(surface=>surface.projection.angleX<-1)) { entering = e; entrance = ePoses; }
+        if (!entering || validEntrance(ePoses)) { entering = e; entrance = ePoses; }
         const backButton=named(await snapshot(),"HardwareBack");
         const l=await motionFrames(()=>rawClick(backButton), false);
         const lPoses=l.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
-        if (!leaving || lPoses.some(surface=>surface.projection.angleX>1)) { leaving = l; exit = lPoses; }
-        if (entrance.some(surface=>surface.projection.angleX<-1) && exit.some(surface=>surface.projection.angleX>1)) break;
+        if (!leaving || validExit(lPoses)) { leaving = l; exit = lPoses; }
+        if (validEntrance(entrance) && validExit(exit)) break;
         await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"picker closed before retry");
+        await frame();
       }
       assert(entrance.some(surface=>surface.projection.angleX<-1),"opening renders native negative-X swivel poses");
       assert(entrance.every(surface=>surface.projection.angleX>=-50.1&&surface.projection.angleX<=0.1),"entrance follows -50 to zero degrees");
