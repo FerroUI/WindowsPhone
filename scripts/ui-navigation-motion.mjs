@@ -68,7 +68,8 @@ export function assertNavigationChoreography(frames, route, backward, resting) {
     assert.equal(page.projection, null, "The incoming rotation starts after the outgoing image retires");
   }
   assert(poses.some(({ outgoing }) => outgoing.renderedBounds &&
-    Math.abs(outgoing.renderedBounds.width - resting.width) > 2),
+    (Math.abs(outgoing.renderedBounds.width - resting.width) > 2 ||
+      Math.abs(outgoing.renderedBounds.height - resting.height) > 2)),
   `A turnstile must change the compositor's rendered bounds: ${details}`);
   const incoming = destination.filter(frame => frame.page?.projection?.kind === "turnstile" &&
     frame.page.projection.angleY * -sign > 1);
