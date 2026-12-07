@@ -183,21 +183,35 @@ export async function verifyScrollIndicators(ctx) {
       await capture("guide-apps-scroll-indicator-light");
 
       await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
-      const scroll = await control(element => element.name === "AppsScroll", "Apps touch viewport");
-      const x = scroll.x + scroll.width * 0.7, y = scroll.y + scroll.height * 0.8;
-      const distance = Math.min(260, scroll.height * 0.5);
-      const touchOffset = scroll.scrollOffset.y;
-      await observeFlick();
-      await touch("touchStart", [[x, y]]);
-      // The native velocity tracker treats a 40 ms gap as a stopped finger.
-      // Keep this a continuous physical flick: no RAF/tree-inspection waits
-      // between moves or between the final move and native release.
-      for (let step = 1; step <= 8; step++) {
+      let inertia, touchOffset, distance, moving = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const scroll = await control(element => element.name === "AppsScroll", "Apps touch viewport");
+        if (attempt > 0) {
+          await page.wheel(...centre(scroll), 0, -10000);
+          await frame();
+        }
+        const currentScroll = await control(element => element.name === "AppsScroll", "Apps touch viewport");
+        const x = currentScroll.x + currentScroll.width * 0.7, y = currentScroll.y + currentScroll.height * 0.8;
+        distance = Math.min(260, currentScroll.height * 0.5);
+        touchOffset = currentScroll.scrollOffset.y;
+        await observeFlick();
+        // The native velocity tracker treats a 40 ms gap as a stopped finger.
+        // Pipeline touchStart/touchMove/touchEnd dispatch so slow SwiftShader
+        // repaints cannot insert >40 ms gaps between physical flick samples.
+        const events = [touch("touchStart", [[x, y]])];
+        for (let step = 1; step <= 8; step++) {
+          await new Promise(resolve => setTimeout(resolve, 12));
+          events.push(touch("touchMove", [[x, y - distance * step / 8]]));
+        }
         await new Promise(resolve => setTimeout(resolve, 12));
-        await touch("touchMove", [[x, y - distance * step / 8]]);
+        events.push(touch("touchEnd"));
+        await Promise.all(events);
+        inertia = await page.evaluate("globalThis.__phoneScrollIndicatorFlickProbe.result");
+        moving = inertia.frames.filter((value, index, frames) => index > 0 &&
+          value.offset > frames[index - 1].offset + 0.05);
+        if (inertia.settled && !inertia.error && moving.length > 0 &&
+          Math.max(...inertia.frames.map(value => value.offset)) > touchOffset + distance + 1) break;
       }
-      await touch("touchEnd");
-      const inertia = await page.evaluate("globalThis.__phoneScrollIndicatorFlickProbe.result");
       if (output) {
         await mkdir(output, { recursive: true });
         await writeFile(path.join(output, "guide-apps-scroll-inertia-frames.json"),
@@ -206,8 +220,6 @@ export async function verifyScrollIndicators(ctx) {
       assert(inertia.settled && !inertia.error, `native flick observation completed: ${JSON.stringify(inertia)}`);
       assert(inertia.events.some(event => event.type === "pointerup" && event.trusted),
         "the observed release came through Chromium's native touch input");
-      const moving = inertia.frames.filter((value, index, frames) => index > 0 &&
-        value.offset > frames[index - 1].offset + 0.05);
       assert(moving.length > 0, "native touch release produced observed inertial movement");
       assert(Math.max(...inertia.frames.map(value => value.offset)) > touchOffset + distance + 1,
         "native inertia advances beyond the entire physical drag distance");

@@ -30,6 +30,10 @@ pub fn run_main() -> Result<(), JsValue> {
         platform::BrowserPlatform::new().map_err(|error| JsValue::from_str(&error))?,
     ));
     STARTED.with(|started| started.set(true));
+    {
+        use ferroui_progpu::ProGpuApplicationExtensions;
+        ferroui_browser::register_progpu_renderer(|builder| builder.use_progpu());
+    }
     AppBuilder::configure::<app::App>()
         .with_inter_font()
         .with_phone_font()

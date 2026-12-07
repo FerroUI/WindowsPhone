@@ -92,6 +92,7 @@ export async function verifyShellParity(ctx) {
       const press=async(fraction,enabled)=>{
         let previous;
         const resting=await until(async()=>{
+          await frame();
           const view=await snapshot(),button=named(view,`Tile-${first.id}`);
           const visual=named(view,`TileVisual-${first.id}`),page=named(view,"PhonePage");
           if(!button?.hit||!visual||page?.projection!==null){previous=undefined;return;}

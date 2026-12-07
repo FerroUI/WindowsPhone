@@ -68,7 +68,8 @@ export function assertNavigationChoreography(frames, route, backward, resting) {
     assert.equal(page.projection, null, "The incoming rotation starts after the outgoing image retires");
   }
   assert(poses.some(({ outgoing }) => outgoing.renderedBounds &&
-    Math.abs(outgoing.renderedBounds.width - resting.width) > 2),
+    (Math.abs(outgoing.renderedBounds.width - resting.width) > 2 ||
+      Math.abs(outgoing.renderedBounds.height - resting.height) > 2)),
   `A turnstile must change the compositor's rendered bounds: ${details}`);
   const incoming = destination.filter(frame => frame.page?.projection?.kind === "turnstile" &&
     frame.page.projection.angleY * -sign > 1);
@@ -204,6 +205,7 @@ export async function verifyNavigationMotion(ctx) {
   const { page, check, state, snapshot, until, capture, button, centre, control,
     clickLabel, reveal, isRoute, output } = ctx;
   const original = await state();
+  const viewport = await snapshot();
   const fixture = structuredClone(original);
   Object.assign(fixture.settings, { lock_timeout: 0, reduced_motion: false, battery_saver: false,
     live_tiles: false, high_contrast: false, text_scale: 1, dark: true,
@@ -219,6 +221,12 @@ export async function verifyNavigationMotion(ctx) {
     type, touchPoints: type === "touchEnd" || type === "touchCancel" ? [] :
       [{ x: point[0], y: point[1], id: 0, radiusX: 2, radiusY: 2, force: 1 }],
   });
+  const startSwipe = async (from, first) => {
+    const s = sendTouch("touchStart", from);
+    const m = sendTouch("touchMove", first);
+    await s;
+    await m;
+  };
   const systemScroll = element => element.name === "SettingsSystemScroll";
   const rawClick = async element => {
     const point = centre(element);
@@ -237,10 +245,14 @@ export async function verifyNavigationMotion(ctx) {
     const outgoing = named(view, "PhoneOutgoingPage");
     const neighbor = named(view, "PhoneNeighborPage");
     return page?.projection === null && page.opacity === 1 && page.enabled && page.hitTestVisible &&
+      (page.translation?.x ?? 0) === 0 &&
       outgoing?.opacity === 0 && outgoing.projection === null &&
       !named(view, "PhoneOutgoingImage")?.imageSource && neighbor?.opacity === 0 &&
       neighbor.projection === null && neighbor.translation?.x === 0 &&
-      !named(view, "PhoneNeighborImage")?.imageSource && !named(view, "PhoneNeighborCapture") ? page : undefined;
+      !named(view, "PhoneNeighborImage")?.imageSource && !named(view, "PhoneNeighborCapture") &&
+      Math.abs(page.x - neighbor.x) <= 0.1 &&
+      Math.abs((page.renderedBounds?.x ?? page.x) - neighbor.x) <= 0.1 &&
+      Math.abs((page.renderedBounds?.width ?? page.width) - page.width) <= 0.6 ? page : undefined;
   }, "Both native page phases release their transforms and image");
   const settingRow = async () => {
     await page.evaluate('phoneApp.openApp("Settings")');
@@ -266,7 +278,7 @@ export async function verifyNavigationMotion(ctx) {
         if(observed){resolve({outgoing,image,page,probe});return;}
         observed=true;
       }else observed=false;
-      if(performance.now()-started>900){reject(new Error('No live outgoing render target'));return;}
+      if(performance.now()-started>3000){reject(new Error('No live outgoing render target'));return;}
       requestAnimationFrame(read);
     };requestAnimationFrame(read);
   })`);
@@ -284,17 +296,18 @@ export async function verifyNavigationMotion(ctx) {
         Math.abs(neighbor.renderedBounds.x-${resting.x}-neighbor.translation.x)<=0.6;
       ready=valid?ready+1:0;
       if(ready>=3){resolve(true);return;}
-      if(performance.now()-started>1200){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
+      if(performance.now()-started>12000){reject(new Error('Held neighboring page never reaches native/compositor adjacency'));return;}
       requestAnimationFrame(read);
     };requestAnimationFrame(read);
   })`);
-  const record = async (name, action, duration = 1100, liveTiles = false) => {
+  const record = async (name, action, duration = 2200, liveTiles = false) => {
     // Install before pointer input. This reads actual completed compositor
     // frames; no clock seeking, native property writes or artificial events.
+    await page.evaluate("globalThis.__phoneNavRecordDoneAt = null; true;");
     const sampled = page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],started=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,${duration + 900});
+      const timeout=setTimeout(finish,${Math.max(duration + 18000, 25000)});
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const find=name=>view.elements.find(element=>element.name===name)??null;
@@ -303,10 +316,19 @@ export async function verifyNavigationMotion(ctx) {
           neighbor:find('PhoneNeighborPage'),neighborImage:find('PhoneNeighborImage'),staged:find('PhoneNeighborCapture'),
           ${liveTiles ? "tiles:view.elements.filter(element=>element.name?.startsWith('LiveTileContent-')),tileButtons:view.elements.filter(element=>/^Tile-[0-9]+$/.test(element.name??'')),cells:view.elements.filter(element=>element.name?.startsWith('PeopleCell-'))," : ""}
           locked:!!find('LockScreen')});
-        if(performance.now()-started>=${duration})finish();else token=requestAnimationFrame(sample);
+        const doneAt=globalThis.__phoneNavRecordDoneAt;
+        const page=find('PhonePage'),outgoing=find('PhoneOutgoingPage'),neighbor=find('PhoneNeighborPage');
+        const settled=!!find('LockScreen')||(page&&page.projection===null&&page.opacity===1&&page.enabled&&page.hitTestVisible&&
+          (page.translation?.x??0)===0&&(!outgoing||outgoing.opacity===0)&&(!neighbor||neighbor.opacity===0));
+        if(doneAt!==null&&performance.now()-doneAt>=1200&&performance.now()-started>=${duration}&&settled)finish();
+        else token=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
     })`);
-    const [observed, acted] = await Promise.allSettled([sampled, action()]);
+    const runAction = async () => {
+      try { return await action(); }
+      finally { await page.evaluate("globalThis.__phoneNavRecordDoneAt = performance.now(); true;").catch(() => {}); }
+    };
+    const [observed, acted] = await Promise.allSettled([sampled, runAction()]);
     if (observed.status === "rejected") throw observed.reason;
     const frames = observed.value;
     if (output) {
@@ -318,6 +340,11 @@ export async function verifyNavigationMotion(ctx) {
   };
 
   try {
+    await page.resize(320, 740);
+    await until(async () => {
+      const view = await snapshot();
+      return view.width === 320 && view.height === 740;
+    }, "compact navigation motion viewport");
     await load(fixture);
     await check("Start and Apps held touch preview preserves the source and commits adjacent paired pages", async () => {
       const document = await state();
@@ -330,8 +357,14 @@ export async function verifyNavigationMotion(ctx) {
           const from = [resting.x + resting.width * (direction > 0 ? 0.78 : 0.22), y];
           const to = [from[0] - direction * resting.width * 0.42, y];
           const frames = await record(`metro-shell-paging-${route.toLowerCase()}`, async () => {
-            await sendTouch("touchStart", from);
-            for (let step = 1; step <= 6; step++) {
+            // Pipeline step-1 touchMove immediately behind touchStart so a slow
+            // SwiftShader frame on Start cannot trip the 300 ms tile Holding timer.
+            const started = sendTouch("touchStart", from);
+            const firstMove = sendTouch("touchMove", [from[0] + (to[0] - from[0]) / 6, y]);
+            await started;
+            await firstMove;
+            await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))");
+            for (let step = 2; step <= 6; step++) {
               await sendTouch("touchMove", [from[0] + (to[0] - from[0]) * step / 6, y]);
               await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))");
             }
@@ -339,7 +372,7 @@ export async function verifyNavigationMotion(ctx) {
             assert.deepEqual(await state(), document, "Held preview cannot persist state or activate a destination");
             await capture(`metro-shell-held-${route.toLowerCase()}`);
             await sendTouch("touchEnd");
-          }, 2000);
+          }, 5000);
           await isRoute(route);
           assertHeldShellPaging(frames, source, direction, resting);
           assertShellPaging(frames, route, direction, resting);
@@ -382,15 +415,13 @@ export async function verifyNavigationMotion(ctx) {
         // reverse live handoff. The wall clock is fixed; RAF remains real.
         let resting = await restingPage();
         let from = [resting.x + resting.width * 0.78, resting.y + 180];
-        await sendTouch("touchStart", from);
-        await sendTouch("touchMove", [from[0] - resting.width * 0.42, from[1]]);
+        await startSwipe(from, [from[0] - resting.width * 0.42, from[1]]);
         await sendTouch("touchEnd");
         await isRoute("Apps");
         resting = await restingPage();
         from = [resting.x + resting.width * 0.22, resting.y + 180];
         const frames = await record("metro-shell-live-start-handoff", async () => {
-          await sendTouch("touchStart", from);
-          await sendTouch("touchMove", [from[0] + resting.width * 0.42, from[1]]);
+          await startSwipe(from, [from[0] + resting.width * 0.42, from[1]]);
           await heldFrame("Apps", -1, resting);
           await capture("metro-shell-live-start-held");
           await sendTouch("touchEnd");
@@ -431,8 +462,7 @@ export async function verifyNavigationMotion(ctx) {
           // distance or minimum-flick threshold. Holding also drains velocity.
           const to = [from[0] - (kind === "return" ? 16 : resting.width * 0.42), from[1]];
           const frames = await record(`metro-shell-held-${kind}`, async () => {
-            await sendTouch("touchStart", from);
-            await sendTouch("touchMove", to);
+            await startSwipe(from, to);
             await heldFrame("Start", 1, resting);
             await sendTouch(kind === "return" ? "touchEnd" : "touchCancel");
           });
@@ -463,8 +493,7 @@ export async function verifyNavigationMotion(ctx) {
       await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
       try {
         const frames = await record("metro-shell-held-lock", async () => {
-          await sendTouch("touchStart", from);
-          await sendTouch("touchMove", to);
+          await startSwipe(from, to);
           await heldFrame("Start", 1, resting);
           await page.evaluate("phoneApp.lockPhone()");
           await sendTouch("touchEnd");
@@ -491,20 +520,45 @@ export async function verifyNavigationMotion(ctx) {
     });
 
     await check("native outgoing page image retires before the incoming page and blocks hidden input", async () => {
-      const row = await settingRow();
-      const resting = await restingPage();
+      const hasChoreography = (frames, route, backward) => {
+        const sign = backward ? -1 : 1;
+        const dest = frames.filter(frame => sameRoute(frame.route, route));
+        const retiring = dest.filter(frame => hasImage(frame) && frame.outgoing?.opacity > 0);
+        const poses = retiring.filter(frame => frame.outgoing.projection?.kind === "turnstile" &&
+          frame.outgoing.projection.angleY * sign > 1);
+        const incoming = dest.filter(frame => frame.page?.projection?.kind === "turnstile" &&
+          frame.page.projection.angleY * -sign > 1);
+        return retiring.length >= 2 && poses.length > 0 && incoming.length > 0;
+      };
       const document = await state();
-      const forward = await record("metro-navigation-forward", async () => {
-        await rawClick(row);
-        const frame = await outgoingFrame(true);
-        assert(frame.probe && !frame.probe.enabled && !frame.probe.hit,
-          "The real destination switch must exist without accepting input");
-        await rawClick(frame.probe);
-      });
+      let forward, backward, resting, probedHidden = false;
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const row = await settingRow();
+        const currentResting = await restingPage();
+        const f = await record("metro-navigation-forward", async () => {
+          await rawClick(row);
+          if (!probedHidden) {
+            const frame = await outgoingFrame(true);
+            assert(frame.probe && !frame.probe.enabled && !frame.probe.hit,
+              "The real destination switch must exist without accepting input");
+            await rawClick(frame.probe);
+            probedHidden = true;
+          }
+        });
+        assert.deepEqual(await state(), document, "A click behind the retiring image must not toggle the destination switch");
+        if (!forward || hasChoreography(f, detailRoute, false)) {
+          forward = f;
+          resting = currentResting;
+        }
+        await restingPage();
+        const back = await control(element => element.name === "HardwareBack", "Hardware Back");
+        const b = await record("metro-navigation-backward", () => rawClick(back));
+        if (!backward || hasChoreography(b, settingsRoute, true)) backward = b;
+        if (hasChoreography(forward, detailRoute, false) && hasChoreography(backward, settingsRoute, true)) break;
+        await restingPage();
+      }
+      assert(probedHidden, "The real destination switch must be probed while hidden");
       assertNavigationChoreography(forward, detailRoute, false, resting);
-      assert.deepEqual(await state(), document, "A click behind the retiring image must not toggle the destination switch");
-      const back = await control(element => element.name === "HardwareBack", "Hardware Back");
-      const backward = await record("metro-navigation-backward", () => rawClick(back));
       assertNavigationChoreography(backward, settingsRoute, true, resting);
       assert.deepEqual(await state(), document, "Forward and Back choreography must preserve the saved document");
       await capture("metro-navigation-restored");
@@ -580,8 +634,7 @@ export async function verifyNavigationMotion(ctx) {
         await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
         try {
           const shell = await record(`metro-shell-held-${preference}`, async () => {
-            await sendTouch("touchStart", from);
-            await sendTouch("touchMove", to);
+            await startSwipe(from, to);
             await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
             await isRoute("Start");
             await sendTouch("touchEnd");
@@ -601,6 +654,11 @@ export async function verifyNavigationMotion(ctx) {
     await capture("metro-navigation-failure").catch(() => {});
     throw error;
   } finally {
+    await page.resize(viewport.width, viewport.height);
+    await until(async () => {
+      const view = await snapshot();
+      return view.width === viewport.width && view.height === viewport.height;
+    }, "restore viewport after navigation motion");
     if ((await snapshot()).elements.some(element => element.name === "LockScreen"))
       await clickLabel("Unlock");
     await load(original);

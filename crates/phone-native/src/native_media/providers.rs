@@ -59,7 +59,8 @@ pub fn video(
     #[cfg(target_os = "linux")]
     {
         Ok(Rc::new(ferroui_media_video_linux::LinuxVideoProvider {
-            frames: ferroui_media_opengl::NativeGlFrameProducer::from_interop(interop, budget)?,
+            frames: ferroui_media_opengl::NativeGlFrameProducer::from_interop(interop, budget)?
+                .into(),
         }))
     }
 }

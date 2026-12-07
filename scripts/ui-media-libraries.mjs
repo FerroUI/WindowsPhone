@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Controlled collection workflows and actual playback of generated local silence.
 // No remote service, host file picker or device permission is used.
 export async function verifyMediaLibraries(ctx) {
-  const {page, check, state, snapshot, until, capture, control, clickName, clickLabel,
+  const {page, check, state, snapshot, until, capture, centre, control, rawControl, clickName, clickLabel,
     textPresent, isRoute, reload, edit} = ctx;
   const original = await state();
   const fixture = structuredClone(original);
@@ -64,22 +64,29 @@ export async function verifyMediaLibraries(ctx) {
       })()`);
       await open('Music'); await clickLabel('songs'); await clickLabel('Library song A');
       await clickName('HardwareStart'); await isRoute('Start');
+      const clickVolumeControl = async name => {
+        if (!(await snapshot()).elements.some(element => element.name === name && element.hit)) {
+          await clickLabel('Volume up');
+        }
+        const target = await rawControl(element => element.name === name, name);
+        await page.click(...centre(target));
+      };
       await clickLabel('Volume up');
       await until(async()=> (await snapshot()).elements.some(element=>
         element.name==='VolumeTransport-toggle'&&element.automationName==='Pause playback'), 'host confirms local silence playback');
       await textPresent('Test artist'); await textPresent('Library song A');
       await capture('volume-mini-player-playing');
-      await clickName('VolumeTransport-toggle');
+      await clickVolumeControl('VolumeTransport-toggle');
       await until(async()=> (await snapshot()).elements.some(element=>
         element.name==='VolumeTransport-toggle'&&element.automationName==='Resume playback'), 'host confirms pause');
-      await clickName('VolumeTransport-toggle');
+      await clickVolumeControl('VolumeTransport-toggle');
       await until(async()=> (await snapshot()).elements.some(element=>
         element.name==='VolumeTransport-toggle'&&element.automationName==='Pause playback'), 'host confirms resume');
-      await clickName('VolumeTransport-next'); await textPresent('Library song B');
+      await clickVolumeControl('VolumeTransport-next'); await textPresent('Library song B');
       assert.equal((await snapshot()).elements.find(element=>element.name==='VolumeTransport-next').enabled,false,
         'the finite queue disables next at its end');
-      await clickName('VolumeTransport-previous'); await textPresent('Library song A');
-      await clickName('VolumeNowPlaying'); await isRoute({App:'Music'});
+      await clickVolumeControl('VolumeTransport-previous'); await textPresent('Library song A');
+      await clickVolumeControl('VolumeNowPlaying'); await isRoute({App:'Music'});
       await until(async()=> (await snapshot()).elements.some(element=>
         element.automationName==='queue · 2 items'), 'return link selects the real player pane and retains its queue');
       assert(!(await snapshot()).elements.some(element=>element.name==='PhoneVolumePanel'));

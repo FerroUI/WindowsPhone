@@ -40,13 +40,19 @@ jobs:
   build:
     if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (github.event_name != 'workflow_dispatch' || !inputs.verify_native) && !contains(github.event.head_commit.message, '[native-only]') && !contains(github.event.head_commit.message, '[mobile-only]')
     runs-on: ubuntu-latest
-    # The cold contract/WASM build took over 36 minutes before UI verification.
-    # Leave room for the full thirteen-minute UI step and its artifact cleanup.
-    timeout-minutes: 60
+    # Leave room for the full SwiftShader UI suite (37 refinement modules) and artifact cleanup.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Initialize nested ProGPU submodule
+        run: git -C FerroUI submodule update --init third_party/ProGPU
+      - name: Install native build tools and Vulkan SwiftShader drivers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libvulkan1 mesa-vulkan-drivers
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -159,9 +165,9 @@ jobs:
           retention-days: 3
       - name: Verify rendered desktop and touch views
         if: github.event_name == 'pull_request' || steps.reuse.outputs.artifact_id != '' || inputs.verify_ui || contains(github.event.head_commit.message, '[verify-ui]')
-        # Keep one minute beyond the script's 12-minute budget for failure
-        # snapshots, result writing, and browser cleanup before artifact upload.
-        timeout-minutes: 13
+        # Keep five minutes beyond the script's 150-minute SwiftShader budget for
+        # failure snapshots, result writing, and browser cleanup before upload.
+        timeout-minutes: 155
         run: node scripts/ui-smoke.mjs target/browser/phone-browser target/ui-smoke
       - uses: actions/upload-artifact@v4
         if: always() && (github.event_name == 'pull_request' || steps.reuse.outputs.artifact_id != '' || inputs.verify_ui || contains(github.event.head_commit.message, '[verify-ui]'))
@@ -206,7 +212,7 @@ jobs:
     # The a4a7b85 cold Windows build reached the native renderer at the old
     # 40-minute job limit. Keep the complete build/link gate and allow its
     # first successful run to populate the pinned framework cache.
-    timeout-minutes: ${{ matrix.os == 'windows-2022' && 60 || 40 }}
+    timeout-minutes: 60
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_DEV_CODEGEN_UNITS: 256
@@ -217,6 +223,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Initialize nested ProGPU submodule
+        run: git -C FerroUI submodule update --init third_party/ProGPU
+      - name: Install native build tools and Vulkan SwiftShader drivers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends cmake ninja-build libvulkan1 mesa-vulkan-drivers
       - name: Verify Windows compiler and standard library compatibility
         if: runner.os == 'Windows'
         shell: pwsh

@@ -49,10 +49,9 @@ import { buttonLabelMatches, inputGeometryReady, inputTarget, stableInputTarget 
 const site = path.resolve(process.argv[2] || "artifacts/site");
 const output = path.resolve(process.argv[3] || "artifacts/ui-smoke");
 const started = Date.now();
-// The preceding main suite took 480 seconds. The guide pass adds eleven
-// rendered interaction groups, twenty-two captures and actual held-input/idle
-// intervals. Reserve twelve minutes without extending individual UI waits.
-const deadline = started + 720000;
+// Software WebGPU (SwiftShader) on GitHub runners takes longer per frame across
+// all 37 refinement modules and captures; reserve 150 minutes for the full suite.
+const deadline = started + 150 * 60 * 1000;
 const results = { site, viewport: [1280, 936], checks: [], captures: [] };
 const apps = [
   ["Phone", "Phone"], ["Messaging", "Messaging"], ["People", "People"],
@@ -71,7 +70,7 @@ const snapshot = async () => JSON.parse(await page.evaluate("phoneApp.inspectVie
 const state = async () => JSON.parse(await page.evaluate("phoneApp.exportData()"));
 const route = async () => JSON.parse(await page.evaluate("phoneApp.currentRoute()"));
 const healthy = () => {
-  assert(Date.now() < deadline, "UI verification exhausted the 12-minute suite budget");
+  assert(Date.now() < deadline, "UI verification exhausted the 150-minute suite budget");
   assert.equal(page.errors.length, 0, page.errors.join("\n"));
 };
 const button = element => /(?:Button|ToggleSwitch|CheckBox|PivotHeaderItem)$/.test(element.type);
@@ -88,7 +87,7 @@ const boundsInside = (element, viewport, tolerance = 0) => element.x >= viewport
 const renderedFrame = () => page.evaluate(
   "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
 
-async function until(check, label, timeout = 10000) {
+async function until(check, label, timeout = 60000) {
   const end = Math.min(Date.now() + timeout, deadline);
   let lastError;
   while (Date.now() < end) {
@@ -97,7 +96,8 @@ async function until(check, label, timeout = 10000) {
       const result = await check();
       if (result) return result;
     } catch (error) { lastError = error; }
-    await sleep(75);
+    await page.evaluate("new Promise(r => document.visibilityState === 'visible' ? requestAnimationFrame(() => setTimeout(r, 50)) : setTimeout(r, 75))")
+      .catch(() => sleep(75));
   }
   // The shared suite deadline can end the loop before this action's own
   // timeout. Report that budget exhaustion instead of a missing UI control.
@@ -387,17 +387,11 @@ async function openApps() {
         return { first, second, viewport };
       }, "stable, fully visible All apps command");
       const [x, y] = centre(settled.second);
-      let pressed;
       await page.mouseMove(x, y);
+      await renderedFrame();
       await page.mouseDown(x, y);
-      try {
-        // Send one complete native click with a rendered pressed frame. There
-        // is deliberately no second click if the navigation assertion fails.
-        await renderedFrame();
-        pressed = (await snapshot()).elements.find(element => element.name === "AllApps");
-      } finally {
-        await page.mouseUp(x, y);
-      }
+      await page.mouseUp(x, y);
+      const pressed = (await snapshot()).elements.find(element => element.name === "AllApps");
       try {
         await isRoute("Apps");
       } catch (error) {
@@ -715,6 +709,7 @@ try {
     clickName, clickLabel, clickText, textPresent, reveal, edit, home, isRoute, reload };
   // These modules restore isolated fixtures in finally. Collect their independent
   // failures in one opt-in run, while keeping every assertion a publication gate.
+  const desktopViewport = await page.evaluate("({ width: innerWidth, height: innerHeight })");
   const refinementFailures = [];
   for (const verify of [verifySwitcher, verifyHardwareCamera, verifyOfficeRefinements, verifyCalendarRefinements, verifyCalendarTasks,
     verifyAlarmRefinements, verifyMetroControls, verifyApplicationBarOpacity, verifyApplicationBarGestures, verifyScrollIndicators, verifyPhotosGestures, verifyHubPivots, verifyPeoplePanorama, verifyPhotosPivot, verifyDisplayOrientation, verifyMetroProgress, verifyNotificationGroups, verifyPhoneControlStates, verifyPhonePickers, verifyNavigationMotion, verifyOutlookDrafts, verifyPhoneCalls, verifyShellParity, verifySystemRefinements,
@@ -727,6 +722,18 @@ try {
       results.refinementFailures = refinementFailures;
       console.error(`FAIL ${verify.name}: ${error.stack || error}`);
       if (page.errors.length || Date.now() >= deadline) throw error;
+    } finally {
+      // Ensure a slow ResizeObserver or touch-emulation teardown never leaks a
+      // narrow mobile viewport into subsequent desktop refinement modules.
+      await page.send("Emulation.setTouchEmulationEnabled", { enabled: false }).catch(() => {});
+      const current = await snapshot().catch(() => null);
+      if (!current || current.width !== desktopViewport.width || current.height !== desktopViewport.height) {
+        await page.resize(desktopViewport.width, desktopViewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === desktopViewport.width && view.height === desktopViewport.height;
+        }, "desktop viewport restored between refinement modules");
+      }
     }
   }
   await check("narrow viewport and trusted touch navigation", async () => {

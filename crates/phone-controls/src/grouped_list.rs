@@ -160,17 +160,36 @@ impl GroupedListState {
                     inset,
                     attempts,
                 } if index < list.items_view().count() => {
-                    // This native operation realizes a remote target and runs
-                    // the necessary layout before returning when possible.
-                    list.scroll_into_view(index as i32);
-                    let measured = list
+                    // Measure relative to the scrolled content when present so an
+                    // unarranged `scroll.offset()` mutation (such as `bring_into_view`
+                    // inside `scroll_into_view` or a previous `set_offset`) cannot be
+                    // double-counted against `translate_point(..., &viewport)`.
+                    let content = viewport.child();
+                    let target_offset = |container: &ferroui_controls::Control| -> Option<f64> {
+                        if let Some(content) = content.as_ref() {
+                            container
+                                .translate_point(Point::default(), content)
+                                .map(|origin| origin.y + inset)
+                        } else {
+                            container
+                                .translate_point(Point::default(), &viewport)
+                                .map(|origin| scroll.offset().y + origin.y + inset)
+                        }
+                    };
+                    let mut target = list
                         .container_from_index(index as i32)
-                        .and_then(|container| {
-                            container.translate_point(Point::default(), &viewport)
-                        });
-                    if let Some(origin) = measured {
+                        .and_then(|container| target_offset(&container));
+                    if target.is_none() {
+                        // This native operation realizes a remote target and runs
+                        // the necessary layout before returning when possible.
+                        list.scroll_into_view(index as i32);
+                        target = list
+                            .container_from_index(index as i32)
+                            .and_then(|container| target_offset(&container));
+                    }
+                    if let Some(target) = target {
                         let old = scroll.offset().y;
-                        scroll.set_offset(Vector::new(scroll.offset().x, old + origin.y + inset));
+                        scroll.set_offset(Vector::new(scroll.offset().x, target));
                         // A new viewport can refine the panel's estimates. One
                         // later layout remeasures the target rather than using
                         // a stale item pitch, without an unbounded layout loop.

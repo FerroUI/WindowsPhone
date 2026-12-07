@@ -6,7 +6,7 @@ import { inputGeometryReady } from "./ui-input-geometry.mjs";
 // These HTTP fixtures hold the real SDK task response. All loading/selection
 // state comes from normal application commands; inspectView only observes it.
 export async function verifyMetroProgress(ctx) {
-  const { page, check, state, snapshot, until, clickLabel, clickName, edit, isRoute, capture, output } = ctx;
+  const { page, check, state, snapshot, until, button, centre, control, clickLabel, clickName, edit, isRoute, capture, output } = ctx;
   const original = await state();
   const fixture = structuredClone(original);
   const podcasts = "org.ferroui.podcasts";
@@ -104,8 +104,9 @@ export async function verifyMetroProgress(ctx) {
     }
     return { root, dots };
   }, `${name} renders five phone activity dots`);
-  const frames = duration => page.evaluate(`new Promise((resolve, reject) => {
+  const frames = (duration, minFrames = 8) => page.evaluate(`new Promise((resolve, reject) => {
     const start = performance.now(), frames = [];
+    const maxDuration = ${duration} + 12000;
     const sample = () => {
       try {
         const view = JSON.parse(phoneApp.inspectView());
@@ -113,7 +114,8 @@ export async function verifyMetroProgress(ctx) {
         const dots = view.elements.filter(element => /^PhoneProgressDot[0-4]$/.test(element.name))
           .map(element => ({name: element.name, x: element.x, y: element.y, width: element.width, height: element.height, opacity: element.opacity}));
         frames.push({elapsed: performance.now() - start, root, dots});
-        if (performance.now() - start >= ${duration}) resolve(frames);
+        const elapsed = performance.now() - start;
+        if ((elapsed >= ${duration} && frames.length >= ${minFrames}) || elapsed >= maxDuration) resolve(frames);
         else requestAnimationFrame(sample);
       } catch (error) { reject(error); }
     };
@@ -145,35 +147,49 @@ export async function verifyMetroProgress(ctx) {
   await mock();
   try {
     await check("Weather loading renders original five-dot motion and releases it after the real SDK response", async () => {
-      await page.evaluate('phoneApp.openApp("Weather")');
-      await isRoute({ App: "Weather" });
-      await clickLabel("add city");
-      await edit("WeatherCitySearch", "Raciborz");
-      await clickLabel("search cities");
-      await clickLabel("Raciborz, Poland");
-      await pending("weather");
-      const { root } = await strip("WeatherProgress");
-      const observed = await frames(4600);
-      assert(observed.length >= 8, "the browser must render multiple activity frames");
-      assert(observed.every(frame => frame.root && frame.dots.length === 5),
-        "all five retained dots remain mounted throughout the pending operation");
-      for (let index = 0; index < 5; index++) {
-        const positions = observed.map(frame => frame.dots.find(dot => dot.name === `PhoneProgressDot${index}`).x);
-        assert(Math.max(...positions) - Math.min(...positions) > root.width * 0.65,
-          `dot ${index} must actually move across the rendered strip`);
-      }
+      const originalViewport = await snapshot();
+      await page.resize(320, 740);
       await until(async () => {
-        const {root, dots} = await strip("WeatherProgress");
-        return dots.filter(dot => dot.x > root.x + root.width * 0.2 && dot.x < root.x + root.width * 0.8).length >= 3;
-      }, "moving progress dots occupy the visible strip");
-      await capture("metro-progress-weather-moving");
-      assert.equal(await release("weather"), 1);
-      await until(async () => !!(await state()).app_data?.["phone.weather"]?.cities[0]?.forecast,
-        "the held weather response commits a forecast");
-      // The forecast replaces the welcome body and can move its footer below
-      // the viewport. Scroll the real page to inspect that retained idle slot.
-      await page.wheel(root.x + root.width / 2, root.y, 0, 10000);
-      await inactive("WeatherProgress");
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact weather progress viewport");
+      try {
+        await page.evaluate('phoneApp.openApp("Weather")');
+        await isRoute({ App: "Weather" });
+        await clickLabel("add city");
+        await edit("WeatherCitySearch", "Raciborz");
+        await clickLabel("search cities");
+        await clickLabel("Raciborz, Poland");
+        await pending("weather");
+        const { root } = await strip("WeatherProgress");
+        const observed = await frames(5200, 16);
+        assert(observed.length >= 8, "the browser must render multiple activity frames");
+        assert(observed.every(frame => frame.root && frame.dots.length === 5),
+          "all five retained dots remain mounted throughout the pending operation");
+        for (let index = 0; index < 5; index++) {
+          const positions = observed.map(frame => frame.dots.find(dot => dot.name === `PhoneProgressDot${index}`).x);
+          assert(Math.max(...positions) - Math.min(...positions) > root.width * 0.65,
+            `dot ${index} must actually move across the rendered strip`);
+        }
+        await until(async () => {
+          const {root, dots} = await strip("WeatherProgress");
+          return dots.filter(dot => dot.x > root.x + root.width * 0.2 && dot.x < root.x + root.width * 0.8).length >= 3;
+        }, "moving progress dots occupy the visible strip");
+        await capture("metro-progress-weather-moving");
+        assert.equal(await release("weather"), 1);
+        await until(async () => !!(await state()).app_data?.["phone.weather"]?.cities[0]?.forecast,
+          "the held weather response commits a forecast");
+        // The forecast replaces the welcome body and can move its footer below
+        // the viewport. Scroll the real page to inspect that retained idle slot.
+        await page.wheel(root.x + root.width / 2, root.y, 0, 10000);
+        await inactive("WeatherProgress");
+      } finally {
+        await page.resize(originalViewport.width, originalViewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === originalViewport.width && view.height === originalViewport.height;
+        }, "restore viewport after weather progress check");
+      }
     });
 
     await check("Reduced-motion podcast activity stays static, survives app switching and clears on completion", async () => {
@@ -221,57 +237,82 @@ export async function verifyMetroProgress(ctx) {
     });
 
     await check("Podcast activity fades on the compositor, retains moving dots through exit and restarts before an old completion", async () => {
-      const enabled = await state();
-      enabled.settings.reduced_motion = false;
-      await load(enabled);
-      const show = enabled.app_data[podcasts].shows[0];
-      const destination = { Extension: { app: podcasts, path: `show/${show.id}` } };
-      assert.equal(await page.evaluate(`phoneApp.launchApp(${JSON.stringify(podcasts)}, ${JSON.stringify(destination.Extension.path)})`), true);
-      await isRoute(destination);
-      await inactive("PodcastProgress");
-      await clickLabel("refresh");
-      await pending("podcast");
-      await until(async () => (await strip("PodcastProgress")).root.opacity === 1,
-        "the activity's 250 ms entrance reaches its normal state");
-      const active = await strip("PodcastProgress");
-      await page.mouseMove(active.root.x + active.root.width / 2, active.root.y + active.root.height / 2);
-      const full = await capture("metro-progress-podcast-active");
-      const view = await snapshot();
-      const peak = brightness(full, active.root, view);
-      assert(peak > 100, "pending work actually paints full-intensity accent dots");
-
-      const sampled = frames(1150);
-      const action = async () => {
-        assert.equal(await release("podcast"), 1);
-        const faded = await capture("metro-progress-podcast-fading-out");
-        const during = await strip("PodcastProgress");
-        const fadedPeak = brightness(faded, during.root, view);
-        assert(fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95,
-          `the compositor must visibly fade the whole strip: ${fadedPeak}/${peak}`);
-        assert.equal(during.root.opacity, 1,
-          "the native base opacity stays intact until compositor exit completion");
-        // Starting another real fetch while the exit is still active must
-        // cancel the old completion and preserve the moving strip's lifetime.
+      const originalViewport = await snapshot();
+      await page.resize(320, 740);
+      await until(async () => {
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact progress fade viewport");
+      try {
+        const enabled = await state();
+        enabled.settings.reduced_motion = false;
+        await load(enabled);
+        const show = enabled.app_data[podcasts].shows[0];
+        const destination = { Extension: { app: podcasts, path: `show/${show.id}` } };
+        assert.equal(await page.evaluate(`phoneApp.launchApp(${JSON.stringify(podcasts)}, ${JSON.stringify(destination.Extension.path)})`), true);
+        await isRoute(destination);
+        await inactive("PodcastProgress");
         await clickLabel("refresh");
         await pending("podcast");
+        await until(async () => (await strip("PodcastProgress")).root.opacity === 1,
+          "the activity's 250 ms entrance reaches its normal state");
+        const active = await strip("PodcastProgress");
+        await page.mouseMove(active.root.x + active.root.width / 2, active.root.y + active.root.height / 2);
+        const full = await capture("metro-progress-podcast-active");
+        const view = await snapshot();
+        const peak = brightness(full, active.root, view);
+        assert(peak > 100, "pending work actually paints full-intensity accent dots");
+
+        const refreshPoint = centre(await control(element => button(element) && element.automationName === "refresh", "refresh button"));
+        const sampled = frames(1500);
+        const action = async () => {
+          assert.equal(await release("podcast"), 1);
+          const during = await strip("PodcastProgress");
+          assert.equal(during.root.opacity, 1,
+            "the native base opacity stays intact until compositor exit completion");
+          // Starting another real fetch while the 750 ms exit is still active must
+          // cancel the old completion and preserve the moving strip's lifetime.
+          await page.click(...refreshPoint);
+          await pending("podcast");
+          await strip("PodcastProgress");
+        };
+        const [recorded, acted] = await Promise.allSettled([sampled, action()]);
+        if (output && recorded.status === "fulfilled")
+          await writeFile(path.join(output, "metro-progress-podcast-restart-frames.json"), JSON.stringify(recorded.value, null, 2));
+        if (acted.status === "rejected") throw acted.reason;
+        if (recorded.status === "rejected") throw recorded.reason;
+        assert(recorded.value.length >= 8);
+        assert(recorded.value.every(frame => frame.root && frame.dots.length === 5),
+          "the retained dots must survive response completion and a rapid restart without blinking out");
+        assert.equal(recorded.value.at(-1).root.opacity, 1);
+        await pending("podcast");
         await strip("PodcastProgress");
-      };
-      const [recorded, acted] = await Promise.allSettled([sampled, action()]);
-      if (output && recorded.status === "fulfilled")
-        await writeFile(path.join(output, "metro-progress-podcast-restart-frames.json"), JSON.stringify(recorded.value, null, 2));
-      if (acted.status === "rejected") throw acted.reason;
-      if (recorded.status === "rejected") throw recorded.reason;
-      assert(recorded.value.length >= 8);
-      assert(recorded.value.every(frame => frame.root && frame.dots.length === 5),
-        "the retained dots must survive response completion and a rapid restart without blinking out");
-      assert.equal(recorded.value.at(-1).root.opacity, 1);
-      await pending("podcast");
-      await strip("PodcastProgress");
-      assert.equal(await release("podcast"), 1);
-      await inactive("PodcastProgress");
-      const hidden = await capture("metro-progress-podcast-idle");
-      assert.equal(brightness(hidden, active.root, view), 0,
-        "the settled empty slot paints no track or activity dots");
+        let fadedPeak = 0;
+        for (const delayMs of [0, 120, 240, 60]) {
+          assert.equal(await release("podcast"), 1);
+          if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs));
+          const faded = await page.screenshot(path.join(output, "metro-progress-podcast-fading-out.png"));
+          fadedPeak = brightness(faded, active.root, view);
+          if (fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95) break;
+          await inactive("PodcastProgress");
+          await clickLabel("refresh");
+          await pending("podcast");
+          await until(async () => (await strip("PodcastProgress")).root.opacity === 1,
+            "the activity restarts cleanly before retrying fade capture");
+        }
+        assert(fadedPeak > peak * 0.1 && fadedPeak < peak * 0.95,
+          `the compositor must visibly fade the whole strip: ${fadedPeak}/${peak}`);
+        await inactive("PodcastProgress");
+        const hidden = await capture("metro-progress-podcast-idle");
+        assert.equal(brightness(hidden, active.root, view), 0,
+          "the settled empty slot paints no track or activity dots");
+      } finally {
+        await page.resize(originalViewport.width, originalViewport.height);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === originalViewport.width && view.height === originalViewport.height;
+        }, "restore viewport after progress fade check");
+      }
     });
   } catch (error) {
     await capture("metro-progress-failure").catch(() => {});

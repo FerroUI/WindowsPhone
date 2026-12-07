@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Initialize nested ProGPU submodule
+        run: git -C FerroUI submodule update --init third_party/ProGPU
       - name: Read framework tool pins
         id: pins
         run: |

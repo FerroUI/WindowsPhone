@@ -13,6 +13,7 @@ phone-controls.workspace = true
 ferroui-base.workspace = true
 ferroui-controls.workspace = true
 ferroui-desktop.workspace = true
+ferroui-progpu.workspace = true
 ferroui-fonts-inter.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 ferroui-x11.workspace = true

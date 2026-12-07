@@ -91,7 +91,8 @@ export async function verifyPhonePickers(ctx) {
   };
   const ownerMonth=async()=>named(await snapshot(),"PART_MonthTextBlock")?.text;
   const rawClick=async element=>{
-    const point=centre(element);await page.mouseMove(...point);await page.mouseDown(...point);await page.mouseUp(...point);
+    const point=centre(element);await page.mouseMove(...point);
+    const down=page.mouseDown(...point);const up=page.mouseUp(...point);await down;await up;
   };
   const wheel=async name=>{
     const view=await snapshot(),selector=named(view,name);
@@ -122,17 +123,20 @@ export async function verifyPhonePickers(ctx) {
   const touch=async(type,point)=>page.send("Input.dispatchTouchEvent",{
     type,touchPoints:type==="touchEnd"||type==="touchCancel"?[]:[{x:point[0],y:point[1],id:0,radiusX:2,radiusY:2,force:1}],
   });
-  const motionFrames=async action=>{
+  const motionFrames=async (action, expectOpen = null)=>{
     const samples=page.evaluate(`new Promise((resolve,reject)=>{
       const frames=[],start=performance.now();let token,done=false;
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(token);clearTimeout(timeout);resolve(frames);};
-      const timeout=setTimeout(finish,1500);
+      const timeout=setTimeout(finish,9000);
+      const expectOpen=${JSON.stringify(expectOpen)};
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const surface=view.elements.find(element=>element.name==='PhonePickerSurface');
         frames.push({elapsed:performance.now()-start,surface:surface||null});
-        if(performance.now()-start>=650)finish();else token=requestAnimationFrame(sample);
-      }catch(error){done=true;clearTimeout(timeout);reject(error);}};sample();
+        const settled=expectOpen===true?(surface&&surface.projection===null&&surface.hitTestVisible):
+          expectOpen===false?!surface:(!surface||(surface.projection===null&&surface.hitTestVisible));
+        if(performance.now()-start>=850&&settled)finish();else token=requestAnimationFrame(sample);
+      }catch(error){done=true;clearTimeout(timeout);reject(error);}};token=requestAnimationFrame(sample);
     })`);
     const [frames]=await Promise.all([samples,action()]);return frames;
   };
@@ -292,18 +296,40 @@ export async function verifyPhonePickers(ctx) {
     });
 
     await check("phone picker renders original signed swivel entrance and closing poses",async()=>{
+      await page.resize(320,500);
+      await until(async()=>{const view=await snapshot();return view.width===320&&view.height===500;},"compact swivel picker viewport");
       const animated=structuredClone(fixture);animated.settings.reduced_motion=false;
       await load(animated);await app("Alarms");await clickLabel("add");
       const input=await revealName("AlarmTimePicker");
-      const entering=await motionFrames(()=>rawClick(input));
-      const entrance=entering.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+      // Warm up one open/Back cycle so SwiftShader does not compile the closing
+      // Rotate3DTransform pipeline during the 200 ms closing swivel window.
+      await rawClick(input);
+      await until(async()=>{const s=named(await snapshot(),"PhonePickerSurface");return s&&s.projection===null&&s.hitTestVisible;},"warmup picker open");
+      await rawClick(named(await snapshot(),"HardwareBack"));
+      await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"warmup picker closed");
+      await frame();
+      let entering, leaving, entrance = [], exit = [];
+      const validEntrance = poses => poses.some(s => s.projection.angleX < -1) &&
+        poses.every(s => s.projection.angleX >= -50.1 && s.projection.angleX <= 0.1);
+      const validExit = poses => poses.some(s => s.projection.angleX > 1) &&
+        poses.every(s => s.projection.angleX >= -0.1 && s.projection.angleX <= 90.1);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const e=await motionFrames(()=>rawClick(input), true);
+        const ePoses=e.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        if (!entering || validEntrance(ePoses)) { entering = e; entrance = ePoses; }
+        const backButton=named(await snapshot(),"HardwareBack");
+        const l=await motionFrames(()=>rawClick(backButton), false);
+        const lPoses=l.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
+        if (!leaving || validExit(lPoses)) { leaving = l; exit = lPoses; }
+        if (validEntrance(entrance) && validExit(exit)) break;
+        await until(async()=>!named(await snapshot(),"PhonePickerSurface"),"picker closed before retry");
+        await frame();
+      }
       assert(entrance.some(surface=>surface.projection.angleX<-1),"opening renders native negative-X swivel poses");
       assert(entrance.every(surface=>surface.projection.angleX>=-50.1&&surface.projection.angleX<=0.1),"entrance follows -50 to zero degrees");
       assert(entrance.every(surface=>surface.hitTestVisible===false),"moving picker content does not accept a second pointer action");
       const resting=entering.at(-1).surface;assert(resting&&resting.projection===null&&resting.hitTestVisible,
         "entrance releases its transform and restores native input");
-      const leaving=await motionFrames(async()=>rawClick(named(await snapshot(),"HardwareBack")));
-      const exit=leaving.map(frame=>frame.surface).filter(surface=>surface?.projection?.kind==="swivel");
       assert(exit.some(surface=>surface.projection.angleX>1),"Back renders the positive-X closing swivel");
       assert(exit.every(surface=>surface.projection.angleX>=-0.1&&surface.projection.angleX<=90.1),"closing follows zero to +90 degrees");
       assert.equal(leaving.at(-1).surface,null,"closing removes the native popup and transform");

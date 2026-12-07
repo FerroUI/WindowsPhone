@@ -78,9 +78,13 @@ export async function verifyDisplayOrientation(ctx) {
   const target = name => targetFor(view => named(view, name), name);
   const tapElement = async element => {
     const box = bounds(element);
-    await touch("touchStart", [box.x + box.width / 2, box.y + box.height / 2]);
     await frame();
-    await touch("touchEnd");
+    // Pipeline touchEnd immediately behind touchStart so slow SwiftShader frames
+    // cannot trip the 300 ms Holding recognizer (e.g., long-press HardwareBack).
+    const started = touch("touchStart", [box.x + box.width / 2, box.y + box.height / 2]);
+    const ended = touch("touchEnd");
+    await started;
+    await ended;
     await frame();
   };
   const tap = async name => tapElement(await target(name));

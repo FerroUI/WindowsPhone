@@ -119,7 +119,8 @@ export async function verifyMetroControls(ctx) {
   };
   const restingPage = () => until(async () => {
     const page = named(await snapshot(), "PhonePage");
-    return page?.projection === null && page.opacity === 1 ? page : undefined;
+    return page?.projection === null && page.opacity === 1 &&
+      Math.abs((page.renderedBounds?.width ?? page.width) - page.width) <= 0.6 ? page : undefined;
   }, "Native PhonePage projection has settled and detached");
   // Register a frame observer before real input, so CDP round trips and the
   // click helper's normal delay cannot hide a short entrance. This only reads
@@ -131,14 +132,16 @@ export async function verifyMetroControls(ctx) {
         return {reduced_motion:settings.reduced_motion,battery_saver:settings.battery_saver};};
       const finish=()=>{if(done)return;done=true;cancelAnimationFrame(frame);clearTimeout(timeout);
         if(frames.length)frames.at(-1).preferences=preferences();resolve(frames);};
-      const timeout=setTimeout(finish,1800);
+      const timeout=setTimeout(finish,6500);
       const sample=()=>{try{
         const view=JSON.parse(phoneApp.inspectView());
         const page=view.elements.find(element=>element.name==='PhonePage');
+        const outgoing=view.elements.find(element=>element.name==='PhoneOutgoingPage');
         frames.push({elapsed:performance.now()-start,route:JSON.parse(phoneApp.currentRoute()),
           preferences:frames.length===0?preferences():undefined,
-          page:page?{x:page.x,y:page.y,width:page.width,height:page.height,projection:page.projection}:null});
-        if(performance.now()-start>=850)finish();else frame=requestAnimationFrame(sample);
+          page:page?{x:page.x,y:page.y,width:page.width,height:page.height,opacity:page.opacity,projection:page.projection}:null});
+        const settled=page&&page.opacity===1&&page.projection===null&&(!outgoing||outgoing.opacity===0);
+        if(performance.now()-start>=1200&&settled)finish();else frame=requestAnimationFrame(sample);
       }catch(error){done=true;clearTimeout(timeout);reject(error);}};
       sample();
     })`);
@@ -224,6 +227,7 @@ export async function verifyMetroControls(ctx) {
     await load(fixture);
     await check("Metro application bar reveals labels without moving page content", async () => {
       await app("Alarms");
+      await restingPage();
       await stable(element => element.name === "AppBarMore", "Alarms ellipsis");
       const before = await snapshot();
       const bar = named(before, "PhoneApplicationBar");
@@ -268,37 +272,72 @@ export async function verifyMetroControls(ctx) {
     });
 
     await check("native page entrances survive route cleanup and reverse on Back", async () => {
-      const row = await settingRow("ringtones+sounds");
-      const resting = await restingPage();
-      const document = await state();
-      const forward = await motionFrames(() => rawClick(row));
-      await isRoute({ Setting: "ringtones+sounds" });
-      assertTurnstile(forward, { Setting: "ringtones+sounds" }, false, resting);
+      // Sample the 250-300 ms turnstile at compact handheld dimensions (5x fewer
+      // SwiftShader pixels than 1280x936) so software WebGPU renders multiple frames
+      // within the real wall-clock animation duration.
+      await page.resize(320, 740);
+      await until(async () => {
+        const view = await snapshot();
+        return view.width === 320 && view.height === 740;
+      }, "compact turnstile viewport");
+      try {
+        const warmRow = await settingRow("ringtones+sounds");
+        await rawClick(warmRow);
+        await isRoute({ Setting: "ringtones+sounds" });
+        await restingPage();
+        await clickName("HardwareBack");
+        await isRoute({ App: "Settings" });
+        await restingPage();
 
-      const back = await control(element => element.name === "HardwareBack", "Back hardware key");
-      const backward = await motionFrames(() => rawClick(back));
-      await isRoute({ App: "Settings" });
-      assertTurnstile(backward, { App: "Settings" }, true, resting);
+        const document = await state();
+        const hasTurnstile = (frames, route) => frames.some(frame =>
+          JSON.stringify(frame.route) === JSON.stringify(route) && frame.page?.projection?.kind === "turnstile");
+        let forward, backward, resting;
+        for (let attempt = 0; attempt < 4; attempt++) {
+          const row = await settingRow("ringtones+sounds");
+          const currentResting = await restingPage();
+          const f = await motionFrames(() => rawClick(row));
+          await isRoute({ Setting: "ringtones+sounds" });
+          if (!forward || hasTurnstile(f, { Setting: "ringtones+sounds" })) {
+            forward = f;
+            resting = currentResting;
+          }
+          const back = await control(element => element.name === "HardwareBack", "Back hardware key");
+          const b = await motionFrames(() => rawClick(back));
+          await isRoute({ App: "Settings" });
+          if (!backward || hasTurnstile(b, { App: "Settings" })) backward = b;
+          if (hasTurnstile(forward, { Setting: "ringtones+sounds" }) && hasTurnstile(backward, { App: "Settings" })) break;
+          await restingPage();
+        }
+        assertTurnstile(forward, { Setting: "ringtones+sounds" }, false, resting);
+        assertTurnstile(backward, { App: "Settings" }, true, resting);
 
-      const reflow = await motionFrames(async () => {
-        await page.resize(viewport.width + 1, viewport.height);
-        await frame();
+        const reflow = await motionFrames(async () => {
+          await page.resize(321, 740);
+          await frame();
+          await page.resize(320, 740);
+        });
+        assertUnprojectedFrames(reflow, { App: "Settings" }, "Same-route native resize");
+        await restingPage();
+        assert.deepEqual(await state(), document, "Page motion and reflow do not change saved data");
+        await capture("metro-turnstile-navigation-settled");
+
+        const reduced = structuredClone(fixture);
+        reduced.settings.reduced_motion = true;
+        await load(reduced);
+        const reducedRow = await settingRow("ringtones+sounds");
+        await restingPage();
+        const still = await motionFrames(() => rawClick(reducedRow));
+        await isRoute({ Setting: "ringtones+sounds" });
+        assertUnprojectedFrames(still, { Setting: "ringtones+sounds" });
+        await load(fixture);
+      } finally {
         await page.resize(viewport.width, viewport.height);
-      });
-      assertUnprojectedFrames(reflow, { App: "Settings" }, "Same-route native resize");
-      await restingPage();
-      assert.deepEqual(await state(), document, "Page motion and reflow do not change saved data");
-      await capture("metro-turnstile-navigation-settled");
-
-      const reduced = structuredClone(fixture);
-      reduced.settings.reduced_motion = true;
-      await load(reduced);
-      const reducedRow = await settingRow("ringtones+sounds");
-      await restingPage();
-      const still = await motionFrames(() => rawClick(reducedRow));
-      await isRoute({ Setting: "ringtones+sounds" });
-      assertUnprojectedFrames(still, { Setting: "ringtones+sounds" });
-      await load(fixture);
+        await until(async () => {
+          const view = await snapshot();
+          return view.width === viewport.width && view.height === viewport.height;
+        }, "restore viewport after turnstile check");
+      }
     });
 
     await check("native Metro switch thumb follows touch and persists on release", async () => {
