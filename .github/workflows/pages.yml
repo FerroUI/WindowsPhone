@@ -126,9 +126,14 @@ jobs:
         run: cargo test --locked --no-fail-fast -p phone-runtime -p phone-app-device -p phone-app-phone -p phone-app-messaging -p phone-app-outlook -p phone-app-people -p phone-app-settings -p phone-app-office -p phone-alarm-service -p phone-system -p phone-sdk -p phone-controls -p phone-app-support -p phone-media-support -p phone-app-camera -p phone-app-photos -p phone-app-cortana -p phone-app-calendar -p phone-app-tic-tac-toe -p phone-app-minesweeper -p phone-app-onenote -p phone-app-weather -p phone-app-podcasts -p phone-app-wallet -p phone-app-maps -p phone-office-support -p phone-app-sdk-example -- --nocapture
       - name: Verify host boundaries
         run: node --test scripts/*.test.mjs
+      # GitHub Pages compresses with gzip only: the module is published as brotli and decoded by the
+      # loader of the page (FerroUI/docs/apps.md, "Brotli for GitHub Pages").
       - name: Build Windows Phone
         if: steps.reuse.outputs.artifact_id == ''
-        run: bash scripts/build-browser.sh
+        run: bash scripts/build-browser.sh --brotli
+      - name: Sizes of the module
+        if: steps.reuse.outputs.artifact_id == ''
+        run: node FerroUI/scripts/browser/module-sizes.mjs target/browser/phone-browser | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save Cargo build outputs
         uses: actions/cache/save@v4
         # A failed app assertion must not discard a completed cold framework

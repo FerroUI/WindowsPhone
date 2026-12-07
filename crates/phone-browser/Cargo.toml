@@ -22,6 +22,8 @@ ferroui-base.workspace = true
 ferroui-controls.workspace = true
 ferroui-browser = { workspace = true, default-features = false, features = ["progpu"] }
 ferroui-progpu.workspace = true
-ferroui-fonts-inter.workspace = true
+# The Inter faces as files of the site that the loader fetches beside the module and registers
+# before the start (FerroUI/docs/apps.md, section 5). Every weight: the Metro type ramp uses Light.
+ferroui-fonts-inter = { workspace = true, features = ["separate-assets"] }
 serde_json.workspace = true
 wasm-bindgen.workspace = true
