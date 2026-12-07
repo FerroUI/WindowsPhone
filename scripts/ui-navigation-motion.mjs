@@ -244,10 +244,14 @@ export async function verifyNavigationMotion(ctx) {
     const outgoing = named(view, "PhoneOutgoingPage");
     const neighbor = named(view, "PhoneNeighborPage");
     return page?.projection === null && page.opacity === 1 && page.enabled && page.hitTestVisible &&
+      (page.translation?.x ?? 0) === 0 &&
       outgoing?.opacity === 0 && outgoing.projection === null &&
       !named(view, "PhoneOutgoingImage")?.imageSource && neighbor?.opacity === 0 &&
       neighbor.projection === null && neighbor.translation?.x === 0 &&
-      !named(view, "PhoneNeighborImage")?.imageSource && !named(view, "PhoneNeighborCapture") ? page : undefined;
+      !named(view, "PhoneNeighborImage")?.imageSource && !named(view, "PhoneNeighborCapture") &&
+      Math.abs(page.x - neighbor.x) <= 0.1 &&
+      Math.abs((page.renderedBounds?.x ?? page.x) - neighbor.x) <= 0.1 &&
+      Math.abs((page.renderedBounds?.width ?? page.width) - page.width) <= 0.6 ? page : undefined;
   }, "Both native page phases release their transforms and image");
   const settingRow = async () => {
     await page.evaluate('phoneApp.openApp("Settings")');
