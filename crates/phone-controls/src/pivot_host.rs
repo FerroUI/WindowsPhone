@@ -431,9 +431,9 @@ mod tests {
         while !anchor.has_composition_visual() {
             anchor = anchor.visual_parent()?;
         }
-        let root = root.composition_visual()?;
+        let root = root.own_composition_visual()?;
         let mut matrix = visual.transform_to_visual(&anchor)?;
-        let mut composition = (*anchor.composition_visual()?).clone();
+        let mut composition = (*anchor.own_composition_visual()?).clone();
         // Match inspectView: the root itself has no parent-relative transform
         // to contribute and need not have a descendant hit-test readback.
         while !std::ptr::eq(composition.as_ref(), root.as_ref()) {

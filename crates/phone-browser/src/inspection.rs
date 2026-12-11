@@ -35,7 +35,7 @@ fn rendered_transform(visual: &Visual, root: &CompositionVisual) -> Option<Matri
         anchor = anchor.visual_parent()?;
     }
     let mut transform = visual.transform_to_visual(&anchor)?;
-    let mut composition = (*anchor.composition_visual()?).clone();
+    let mut composition = (*anchor.own_composition_visual()?).clone();
     while !std::ptr::eq(composition.as_ref(), root) {
         // These are the same local-to-parent matrices consumed by native hit
         // testing. The base Translation property does not contain animated
@@ -59,10 +59,7 @@ pub fn inspect_view() -> String {
         return "null".into();
     };
     let viewport = root.bounds();
-    let root_composition = root
-        .has_composition_visual()
-        .then(|| root.composition_visual())
-        .flatten();
+    let root_composition = root.own_composition_visual();
     // Match native composition hit testing: pin the latest completed render
     // before reading any geometry. Otherwise a programmatic route change can
     // remain on the revision last observed by an earlier pointer event.
