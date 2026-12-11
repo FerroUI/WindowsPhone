@@ -634,7 +634,9 @@ export async function verifyNavigationMotion(ctx) {
         await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
         try {
           const shell = await record(`metro-shell-held-${preference}`, async () => {
-            await startSwipe(from, to);
+            await startSwipe(from, [from[0] + (to[0] - from[0]) / 6, from[1]]);
+            for (let step = 2; step <= 6; step++)
+              await sendTouch("touchMove", [from[0] + (to[0] - from[0]) * step / 6, from[1]]);
             await page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))");
             await isRoute("Start");
             await sendTouch("touchEnd");

@@ -184,26 +184,26 @@ export async function verifyScrollIndicators(ctx) {
 
       await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
       let inertia, touchOffset, distance, moving = [];
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 5; attempt++) {
         const scroll = await control(element => element.name === "AppsScroll", "Apps touch viewport");
         if (attempt > 0) {
           await page.wheel(...centre(scroll), 0, -10000);
-          await frame();
         }
+        await frame();
         const currentScroll = await control(element => element.name === "AppsScroll", "Apps touch viewport");
         const x = currentScroll.x + currentScroll.width * 0.7, y = currentScroll.y + currentScroll.height * 0.8;
         distance = Math.min(260, currentScroll.height * 0.5);
         touchOffset = currentScroll.scrollOffset.y;
         await observeFlick();
         // The native velocity tracker treats a 40 ms gap as a stopped finger.
-        // Pipeline touchStart/touchMove/touchEnd dispatch so slow SwiftShader
-        // repaints cannot insert >40 ms gaps between physical flick samples.
+        // Pipeline 6 steps at 6 ms (36 ms total) so even if a slow SwiftShader
+        // repaint coalesces trailing moves, no gap can exceed 40 ms.
         const events = [touch("touchStart", [[x, y]])];
-        for (let step = 1; step <= 8; step++) {
-          await new Promise(resolve => setTimeout(resolve, 12));
-          events.push(touch("touchMove", [[x, y - distance * step / 8]]));
+        for (let step = 1; step <= 6; step++) {
+          await new Promise(resolve => setTimeout(resolve, 6));
+          events.push(touch("touchMove", [[x, y - distance * step / 6]]));
         }
-        await new Promise(resolve => setTimeout(resolve, 12));
+        await new Promise(resolve => setTimeout(resolve, 6));
         events.push(touch("touchEnd"));
         await Promise.all(events);
         inertia = await page.evaluate("globalThis.__phoneScrollIndicatorFlickProbe.result");
